@@ -44,6 +44,7 @@ const currentCatalog = () => ({
       embedding: "embedding",
       asr: null,
       imageGeneration: null,
+      videoGeneration: null,
     },
     account: {
       agent: { candidates: ["chat"], default: "chat" },
@@ -52,6 +53,7 @@ const currentCatalog = () => ({
       embedding: null,
       asr: null,
       imageGeneration: null,
+      videoGeneration: null,
     },
   },
 });
@@ -174,6 +176,7 @@ describe("current model catalog schema", () => {
       embedding: null,
       asr: null,
       imageGeneration: null,
+      videoGeneration: null,
     };
     expect(() => Config.fromObject(data)).not.toThrow();
     delete data.modelAssignments.account.ownerAccountId;

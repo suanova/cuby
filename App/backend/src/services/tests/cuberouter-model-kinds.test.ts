@@ -3,7 +3,9 @@ import {
   imageGenerationModelIds,
   isImageGenerationModel,
   isTextChatModel,
-  textChatModelIds
+  isVideoGenerationModel,
+  textChatModelIds,
+  videoGenerationModelIds
 } from "../cuberouter-model-kinds.js";
 
 describe("cuberouter model kinds", () => {
@@ -79,5 +81,34 @@ describe("cuberouter model kinds", () => {
       { id: "qwen-image-2.1-turbo", supportedEndpointTypes: ["image-generation"] },
       { id: "qwen-image-in-name-only", supportedEndpointTypes: [] }
     ])).toEqual(["moss-image", "qwen-image-2.1-turbo"]);
+  });
+
+  it("keeps rows that advertise video generation and drops mislabeled music models", () => {
+    expect(isVideoGenerationModel({
+      id: "wan3.0-video",
+      supportedEndpointTypes: ["ark-video"]
+    })).toBe(true);
+    expect(isVideoGenerationModel({
+      id: "MiniMax-H3",
+      supportedEndpointTypes: ["video-generation"]
+    })).toBe(true);
+    expect(isVideoGenerationModel({
+      id: "suno-v5",
+      supportedEndpointTypes: ["ark-video", "video-generation"]
+    })).toBe(false);
+    expect(isVideoGenerationModel({
+      id: "deepseek-v4.1-flash",
+      supportedEndpointTypes: ["openai"]
+    })).toBe(false);
+  });
+
+  it("returns only video ids from a mixed list", () => {
+    expect(videoGenerationModelIds([
+      { id: "wan3.0-video", supportedEndpointTypes: ["ark-video"] },
+      { id: "MiniMax-H3", supportedEndpointTypes: ["video-generation"] },
+      { id: "suno-v5", supportedEndpointTypes: ["ark-video"] },
+      { id: "deepseek-v4.1-flash", supportedEndpointTypes: ["openai"] },
+      { id: "gpt-image-2.5-flare", supportedEndpointTypes: ["image-generation"] }
+    ])).toEqual(["wan3.0-video", "MiniMax-H3"]);
   });
 });

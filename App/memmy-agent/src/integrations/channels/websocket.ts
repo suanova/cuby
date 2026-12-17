@@ -3684,6 +3684,17 @@ export class WebSocketChannel extends BaseChannel {
           : null,
       };
     }
+    if (envelope.video_generation && typeof envelope.video_generation === "object" && envelope.video_generation.enabled === true) {
+      metadata.video_generation = {
+        enabled: true,
+        aspect_ratio: typeof envelope.video_generation.aspect_ratio === "string"
+          ? envelope.video_generation.aspect_ratio
+          : null,
+        duration: typeof envelope.video_generation.duration === "number"
+          ? envelope.video_generation.duration
+          : null,
+      };
+    }
     try {
       if (!externalProjection) {
         this.webuiTitleService?.trackUserMessage({

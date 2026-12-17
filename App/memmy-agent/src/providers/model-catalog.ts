@@ -278,6 +278,7 @@ function runtimeAssignment(assignment: Config["modelAssignments"]["byok"]): Reco
     embedding: assignment.embedding,
     asr: assignment.asr,
     imageGeneration: assignment.imageGeneration,
+    videoGeneration: assignment.videoGeneration,
   });
 }
 
@@ -300,7 +301,9 @@ function assignedPresetIds(
         ? assignment.embedding
         : capability === "asr"
           ? assignment.asr
-          : assignment.imageGeneration;
+          : capability === "image_generation"
+            ? assignment.imageGeneration
+            : assignment.videoGeneration;
   return presetId ? [presetId] : [];
 }
 

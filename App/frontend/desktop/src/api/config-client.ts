@@ -565,7 +565,7 @@ function rebaseAssignments(
       latest[mode].agent.default,
       `${mode} Agent default`
     );
-    for (const key of ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration"] as const) {
+    for (const key of ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration", "videoGeneration"] as const) {
       next[mode][key] = mergeIntentValue(base[mode][key], desired[mode][key], latest[mode][key], `${mode} ${key} assignment`);
     }
   }
@@ -636,7 +636,7 @@ function withoutPendingPresetAssignments(input: ModelConfigInput, pendingIds: Re
     if (assignment.agent.default && pendingIds.has(assignment.agent.default)) {
       assignment.agent.default = assignment.agent.candidates[0] ?? null;
     }
-    for (const key of ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration"] as const) {
+    for (const key of ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration", "videoGeneration"] as const) {
       if (assignment[key] && pendingIds.has(assignment[key]!)) assignment[key] = null;
     }
   }
@@ -678,7 +678,7 @@ function assignmentPhaseInput(
       const serverDefault = mapping.get(desired.agent.default);
       if (serverDefault) assignment.agent.default = serverDefault;
     }
-    for (const key of ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration"] as const) {
+    for (const key of ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration", "videoGeneration"] as const) {
       const serverId = desired[key] ? mapping.get(desired[key]!) : undefined;
       if (serverId) assignment[key] = serverId;
     }
@@ -691,7 +691,7 @@ function assignmentsReferencePending(input: ModelConfigInput, clientIds: Iterabl
   return [input.modelAssignments.byok, input.modelAssignments.account].some((assignment) => (
     assignment.agent.candidates.some((id) => pending.has(id))
     || Boolean(assignment.agent.default && pending.has(assignment.agent.default))
-    || [assignment.memorySummary, assignment.memoryEvolution, assignment.embedding, assignment.asr, assignment.imageGeneration]
+    || [assignment.memorySummary, assignment.memoryEvolution, assignment.embedding, assignment.asr, assignment.imageGeneration, assignment.videoGeneration]
       .some((id) => Boolean(id && pending.has(id)))
   ));
 }

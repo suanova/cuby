@@ -66,7 +66,7 @@ function sanitizeAssistantReplayText(content: string): string {
     .split(/\r?\n/)
     .filter((line) => !/^\[image: (?:\/|~)[^\]]+]\s*$/.test(line))
     .join("\n");
-  out = out.replace(/^\s*(generate_image|message)\([^)]*\)\s*$/gm, "");
+  out = out.replace(/^\s*(generate_image|generate_video|message)\([^)]*\)\s*$/gm, "");
   return out.trim();
 }
 

@@ -819,13 +819,13 @@ export type ProviderEndpointAction =
   | { type: "delete"; endpointId: string };
 
 const MODEL_CAPABILITIES = [
-  "agent", "memory_summary", "memory_evolution", "embedding", "asr", "image_generation",
+  "agent", "memory_summary", "memory_evolution", "embedding", "asr", "image_generation", "video_generation",
 ] as const;
 
 const ENDPOINT_PROTOCOLS = [
   "openai-chat-completions", "openai-responses", "anthropic-messages", "gemini-generate-content",
   "openai-embeddings", "dashscope-input-audio-chat", "openai-images",
-  "dashscope-multimodal-generation", "memmy-account",
+  "dashscope-multimodal-generation", "video-generation", "memmy-account",
 ] as const;
 
 const CAPABILITY_DISPLAY_NAMES: Record<typeof MODEL_CAPABILITIES[number], string> = {
@@ -835,6 +835,7 @@ const CAPABILITY_DISPLAY_NAMES: Record<typeof MODEL_CAPABILITIES[number], string
   embedding: "Embedding",
   asr: "Speech recognition",
   image_generation: "Image generation",
+  video_generation: "Video generation",
 };
 
 function presetDisplayName(presetId: string, preset: ModelPresetConfig): string {
@@ -901,7 +902,7 @@ function assignmentPresetUsable(
   config: Config,
   namespace: "byok" | "account",
   presetId: string,
-  capability: "agent" | "memory_summary" | "memory_evolution" | "embedding" | "asr" | "image_generation",
+  capability: "agent" | "memory_summary" | "memory_evolution" | "embedding" | "asr" | "image_generation" | "video_generation",
 ): boolean {
   const preset = config.modelPresets[presetId];
   if (!preset?.capabilities.includes(capability)) return false;
@@ -925,6 +926,7 @@ function normalizeAssignments(config: Config): void {
       embedding: "embedding",
       asr: "asr",
       imageGeneration: "image_generation",
+      videoGeneration: "video_generation",
     } as const;
     for (const [field, capability] of Object.entries(fields) as Array<[keyof typeof fields, typeof fields[keyof typeof fields]]>) {
       const presetId = assignment[field];
@@ -943,7 +945,7 @@ function assignmentPresetReferences(config: Config, presetId: string): string[] 
     if (assignment.agent.default === presetId) {
       references.push(`modelAssignments.${namespace}.agent.default`);
     }
-    for (const field of ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration"] as const) {
+    for (const field of ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration", "videoGeneration"] as const) {
       if (assignment[field] === presetId) references.push(`modelAssignments.${namespace}.${field}`);
     }
   }
@@ -1069,6 +1071,7 @@ async function reassignByokPresetReferences(
     ["embedding", "embedding"],
     ["asr", "asr"],
     ["imageGeneration", "image_generation"],
+    ["videoGeneration", "video_generation"],
   ] as const;
   for (const [field, capability] of fields) {
     if (assignment[field] !== deletedPresetId) continue;
@@ -1102,6 +1105,7 @@ function assignNewByokPreset(config: Config, presetId: string, preset: ModelPres
     ["embedding", "embedding"],
     ["asr", "asr"],
     ["imageGeneration", "image_generation"],
+    ["videoGeneration", "video_generation"],
   ] as const;
   for (const [field, capability] of singleCapabilities) {
     if (preset.capabilities.includes(capability)) assignment[field] = presetId;

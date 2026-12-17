@@ -127,7 +127,8 @@ export async function provisionCuberouterKey(input: {
           agent: { models: listed, default: defaultModel },
           memorySummary,
           memoryEvolution,
-          imageGeneration: current.imageGeneration ?? ""
+          imageGeneration: current.imageGeneration ?? "",
+          videoGeneration: current.videoGeneration ?? ""
         };
       } else if (hasSelection) {
         selection = current;
@@ -136,7 +137,8 @@ export async function provisionCuberouterKey(input: {
           agent: { models: [seedModel], default: seedModel },
           memorySummary: seedModel,
           memoryEvolution: seedModel,
-          imageGeneration: ""
+          imageGeneration: "",
+          videoGeneration: ""
         };
       }
       return applyCuberouterSelection(loginWorkspace, {

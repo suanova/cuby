@@ -53,6 +53,7 @@ function currentCatalog() {
         embedding: null,
         asr: null,
         imageGeneration: null,
+        videoGeneration: null,
       },
       account: {
         agent: { candidates: [], default: null },
@@ -61,6 +62,7 @@ function currentCatalog() {
         embedding: null,
         asr: null,
         imageGeneration: null,
+        videoGeneration: null,
       },
     },
   };

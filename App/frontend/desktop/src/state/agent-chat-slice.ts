@@ -3803,14 +3803,11 @@ function findLatestStreamingAssistantAnswerIndex(
   return -1;
 }
 
-function isCronProactiveEvent(event: MemmyAgentWsEvent): boolean {
+function isProactiveDeliveryEvent(event: MemmyAgentWsEvent): boolean {
   const metadata = event.metadata;
-  return Boolean(
-    metadata &&
-    typeof metadata === "object" &&
-    !Array.isArray(metadata) &&
-    (metadata as Record<string, unknown>).proactiveDelivery === "cron"
-  );
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
+  const delivery = (metadata as Record<string, unknown>).proactiveDelivery;
+  return typeof delivery === "string" && delivery.trim().length > 0;
 }
 
 function assistantMessageHasMedia(event: MemmyAgentWsEvent): boolean {
@@ -3818,7 +3815,7 @@ function assistantMessageHasMedia(event: MemmyAgentWsEvent): boolean {
     && event.kind !== "tool_hint"
     && event.kind !== "progress"
     && event.kind !== "reasoning"
-    && !isCronProactiveEvent(event)
+    && !isProactiveDeliveryEvent(event)
     && Array.isArray(event.media_urls)
     && event.media_urls.length > 0;
 }
@@ -3845,6 +3842,7 @@ function normalizeModelError(value: unknown): MemmyAgentModelError | undefined {
       || record.capability === "embedding"
       || record.capability === "asr"
       || record.capability === "image_generation"
+      || record.capability === "video_generation"
       ? { capability: record.capability }
       : {}),
     ...(typeof record.failedProvider === "string" ? { failedProvider: record.failedProvider } : {}),
@@ -3858,7 +3856,7 @@ function appendAssistantMessage(state: AgentState, event: MemmyAgentWsEvent): Ag
   const media = Array.isArray(event.media_urls) ? normalizeMedia(event.media_urls) : undefined;
   const modelError = normalizeModelError(event.model_error);
   const messages = [...state.messages];
-  const forceNewAssistant = isCronProactiveEvent(event);
+  const forceNewAssistant = isProactiveDeliveryEvent(event);
   const lastIndex = latestMessageIndexForTurn(messages, turnId);
   const last = lastIndex >= 0 ? messages[lastIndex] : undefined;
   let closedActivity = false;

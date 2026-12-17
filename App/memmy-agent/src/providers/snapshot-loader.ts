@@ -1,5 +1,5 @@
 import { loadConfig, resolveConfigEnvVars } from "../config/loader.js";
-import type { ImageGenerationToolConfig } from "../config/schema.js";
+import type { ImageGenerationToolConfig, VideoGenerationToolConfig } from "../config/schema.js";
 import { buildProviderSnapshot, type ProviderSnapshot } from "./factory.js";
 
 export interface ReloadingProviderSnapshotLoaderOptions {
@@ -10,7 +10,10 @@ export interface ReloadingProviderSnapshotLoaderOptions {
 }
 
 export type ProviderSnapshotLoader = (opts?: any) => ProviderSnapshot;
-export type ToolsSnapshotLoader = () => { imageGeneration: ImageGenerationToolConfig };
+export type ToolsSnapshotLoader = () => {
+  imageGeneration: ImageGenerationToolConfig;
+  videoGeneration: VideoGenerationToolConfig;
+};
 
 /**
  * Create a provider snapshot loader that rereads the config file on every call.
@@ -34,6 +37,9 @@ export function makeReloadingToolsSnapshotLoader(
   const configPath = options.configPath ?? null;
   return () => {
     const config = resolveConfigEnvVars(loadConfig(configPath));
-    return { imageGeneration: config.tools.imageGeneration };
+    return {
+      imageGeneration: config.tools.imageGeneration,
+      videoGeneration: config.tools.videoGeneration
+    };
   };
 }

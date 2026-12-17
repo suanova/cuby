@@ -18,7 +18,11 @@ import type { AccountSessionRepository } from "../infrastructure/app-state-store
 import type { CuberouterAccountNodeRepository } from "../infrastructure/app-state-store/repositories/cuberouter-account-node-repo.js";
 import type { ApiErrorCode } from "./error-envelope.js";
 import { FALLBACK_NODE_ID, type CuberouterNodeRouter } from "./cuberouter-node-router.js";
-import { imageGenerationModelIds, textChatModelIds } from "./cuberouter-model-kinds.js";
+import {
+  imageGenerationModelIds,
+  textChatModelIds,
+  videoGenerationModelIds
+} from "./cuberouter-model-kinds.js";
 
 /** Renew this long before the deadline, so a call in flight cannot outlive its token. */
 const ACCESS_TOKEN_RENEWAL_SKEW_SECONDS = 60;
@@ -141,6 +145,7 @@ export interface CuberouterAccountService {
   getKeyModels(input: { scope: "organization" | "personal"; id: number }): Promise<{
     models: string[];
     imageModels: string[];
+    videoModels: string[];
   }>;
   /** One personal key's plaintext, read at the moment the user selects it. */
   getPersonalKey(tokenId: number): Promise<{ key: string }>;
@@ -590,7 +595,7 @@ export function createCuberouterAccountService(
   async function getKeyModels(input: {
     scope: "organization" | "personal";
     id: number;
-  }): Promise<{ models: string[]; imageModels: string[] }> {
+  }): Promise<{ models: string[]; imageModels: string[]; videoModels: string[] }> {
     const session = options.accountSessionRepository.get();
     if (!session.authenticated) {
       throw Object.assign(new Error("尚未登录 cuberouter 账号"), { code: "rejected" as const });
@@ -627,7 +632,8 @@ export function createCuberouterAccountService(
     const models = await client.getKeyModels(apiKey);
     return {
       models: textChatModelIds(models),
-      imageModels: imageGenerationModelIds(models)
+      imageModels: imageGenerationModelIds(models),
+      videoModels: videoGenerationModelIds(models)
     };
   }
 

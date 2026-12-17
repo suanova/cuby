@@ -32,7 +32,8 @@ const CAPABILITY_PROTOCOLS: Readonly<Record<ModelCapability, ReadonlySet<ModelEn
   memory_evolution: new Set(["openai-chat-completions", "anthropic-messages", "gemini-generate-content", "memmy-account"]),
   embedding: new Set(["openai-embeddings", "memmy-account"]),
   asr: new Set(["dashscope-input-audio-chat", "memmy-account"]),
-  image_generation: new Set(["openai-images", "dashscope-multimodal-generation", "memmy-account"])
+  image_generation: new Set(["openai-images", "dashscope-multimodal-generation", "memmy-account"]),
+  video_generation: new Set(["video-generation"])
 };
 
 const ASSIGNMENT_CAPABILITIES = {
@@ -40,7 +41,8 @@ const ASSIGNMENT_CAPABILITIES = {
   memoryEvolution: "memory_evolution",
   embedding: "embedding",
   asr: "asr",
-  imageGeneration: "image_generation"
+  imageGeneration: "image_generation",
+  videoGeneration: "video_generation"
 } as const satisfies Readonly<Record<Exclude<keyof ModelAssignment, "ownerAccountId" | "agent">, ModelCapability>>;
 
 export class ModelConfigChangedError extends Error {
@@ -746,7 +748,8 @@ function normalizeAssignment(value: unknown, ownerAllowed: boolean): ModelAssign
     memoryEvolution: stringValue(assignment.memoryEvolution) ?? null,
     embedding: stringValue(assignment.embedding) ?? null,
     asr: stringValue(assignment.asr) ?? null,
-    imageGeneration: stringValue(assignment.imageGeneration) ?? null
+    imageGeneration: stringValue(assignment.imageGeneration) ?? null,
+    videoGeneration: stringValue(assignment.videoGeneration) ?? null
   };
 }
 

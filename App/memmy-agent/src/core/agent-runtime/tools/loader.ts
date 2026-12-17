@@ -17,6 +17,7 @@ import {
 import { ListExecSessionsTool, WriteStdinTool } from "./exec-session.js";
 import { ReadFileTool, WriteFileTool, EditFileTool, ListDirTool } from "./filesystem.js";
 import { ImageGenerationTool } from "./image-generation.js";
+import { VideoGenerationTool } from "./video-generation.js";
 import { CreateGoalTool, GetGoalTool, UpdateGoalTool } from "./goal.js";
 import { MessageTool } from "./message.js";
 import { FindFilesTool, GrepTool } from "./search.js";
@@ -60,6 +61,7 @@ const BUILTIN_TOOL_CLASSES: ToolClass[] = [
   FindFilesTool,
   GrepTool,
   ImageGenerationTool,
+  VideoGenerationTool,
   ListDirTool,
   ListExecSessionsTool,
   GetGoalTool,

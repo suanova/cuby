@@ -742,7 +742,8 @@ export const ModelCapabilitySchema = z.enum([
     "memory_evolution",
     "embedding",
     "asr",
-    "image_generation"
+    "image_generation",
+    "video_generation"
 ]);
 export type ModelCapability = z.infer<typeof ModelCapabilitySchema>;
 
@@ -758,6 +759,7 @@ export const ModelEndpointProtocolSchema = z.enum([
     "dashscope-input-audio-chat",
     "openai-images",
     "dashscope-multimodal-generation",
+    "video-generation",
     "memmy-account"
 ]);
 export type ModelEndpointProtocol = z.infer<typeof ModelEndpointProtocolSchema>;
@@ -919,7 +921,8 @@ export const ModelAssignmentSchema = z.object({
     memoryEvolution: z.string().trim().min(1).nullable(),
     embedding: z.string().trim().min(1).nullable(),
     asr: z.string().trim().min(1).nullable(),
-    imageGeneration: z.string().trim().min(1).nullable()
+    imageGeneration: z.string().trim().min(1).nullable(),
+    videoGeneration: z.string().trim().min(1).nullable()
 });
 export type ModelAssignment = z.infer<typeof ModelAssignmentSchema>;
 
@@ -1334,7 +1337,9 @@ export type CuberouterKeyModelsInput = z.infer<typeof CuberouterKeyModelsInputSc
 export const CuberouterKeyModelsViewSchema = z.object({
     models: z.array(z.string()),
     /** Relay rows whose endpoint metadata says they generate images; optional for older backends. */
-    imageModels: z.array(z.string()).optional()
+    imageModels: z.array(z.string()).optional(),
+    /** Relay rows whose endpoint metadata says they generate video; optional for older backends. */
+    videoModels: z.array(z.string()).optional()
 });
 export type CuberouterKeyModelsView = z.infer<typeof CuberouterKeyModelsViewSchema>;
 

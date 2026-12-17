@@ -1075,6 +1075,46 @@ describe("agent chat slice", () => {
     expect(state.messages.slice(1).map((message) => message.content)).toEqual(["重复内容", "重复内容"]);
   });
 
+  it("appends a proactive background video message as its own assistant message without suppressing streaming", () => {
+    let state = agentReducer(initialAgentState, {
+      type: "agent/wsEvent",
+      event: { event: "ready", chat_id: "chat-1" }
+    });
+    state = agentReducer(state, {
+      type: "agent/wsEvent",
+      event: { event: "user", chat_id: "chat-1", turn_id: "turn-1", text: "生成一段视频" }
+    });
+    state = agentReducer(state, {
+      type: "agent/wsEvent",
+      event: { event: "delta", chat_id: "chat-1", turn_id: "turn-1", text: "视频正在生成中，大约需要 2-3 分钟。" }
+    });
+    state = agentReducer(state, {
+      type: "agent/wsEvent",
+      event: {
+        event: "message",
+        chat_id: "chat-1",
+        text: "视频生成好了，请查收。",
+        media_urls: [{ kind: "video", url: "/api/media/vid-1", name: "vid_000000000001.mp4" }],
+        metadata: {
+          proactiveDelivery: "video_generation",
+          videoGeneration: { jobId: "vidjob_1", status: "succeeded" }
+        }
+      }
+    });
+
+    expect(state.messages).toHaveLength(3);
+    expect(state.messages[1]).toMatchObject({
+      role: "assistant",
+      content: "视频正在生成中，大约需要 2-3 分钟。"
+    });
+    expect(state.messages[2]).toMatchObject({
+      role: "assistant",
+      content: "视频生成好了，请查收。",
+      media: [{ kind: "video", url: "/api/media/vid-1", name: "vid_000000000001.mp4" }]
+    });
+    expect(state.suppressAssistantStreamUntilTurnEndByChatId["chat-1"]).toBeUndefined();
+  });
+
   it("does not change assistant or retry lifecycle state when an external user event arrives", () => {
     let state = loadHistory(initialAgentState, "websocket:chat-1", [
       { role: "assistant", content: "仍在输出", isStreaming: true, reasoningStreaming: true }

@@ -87,7 +87,7 @@ function assertIntArrayRange(field: string, value: any, min?: number, max?: numb
 }
 
 type ProviderApiType = "auto" | "chatCompletions" | "responses";
-export type ModelCapability = "agent" | "memory_summary" | "memory_evolution" | "embedding" | "asr" | "image_generation";
+export type ModelCapability = "agent" | "memory_summary" | "memory_evolution" | "embedding" | "asr" | "image_generation" | "video_generation";
 export type ModelEndpointProtocol =
   | "openai-chat-completions"
   | "openai-responses"
@@ -97,16 +97,17 @@ export type ModelEndpointProtocol =
   | "dashscope-input-audio-chat"
   | "openai-images"
   | "dashscope-multimodal-generation"
+  | "video-generation"
   | "memmy-account";
 
-const MODEL_CAPABILITIES = ["agent", "memory_summary", "memory_evolution", "embedding", "asr", "image_generation"] as const;
+const MODEL_CAPABILITIES = ["agent", "memory_summary", "memory_evolution", "embedding", "asr", "image_generation", "video_generation"] as const;
 const TEXT_GENERATION_CAPABILITIES: ReadonlySet<ModelCapability> = new Set([
   "agent", "memory_summary", "memory_evolution",
 ]);
 const ENDPOINT_PROTOCOLS = [
   "openai-chat-completions", "openai-responses", "anthropic-messages", "gemini-generate-content",
   "openai-embeddings", "dashscope-input-audio-chat", "openai-images",
-  "dashscope-multimodal-generation", "memmy-account",
+  "dashscope-multimodal-generation", "video-generation", "memmy-account",
 ] as const;
 
 export class Base {
@@ -314,6 +315,7 @@ export class ModelAssignmentConfig extends Base {
   embedding: string | null;
   asr: string | null;
   imageGeneration: string | null;
+  videoGeneration: string | null;
 
   constructor(init: Dict = {}) {
     super(init);
@@ -326,6 +328,7 @@ export class ModelAssignmentConfig extends Base {
     this.embedding = pick(init, ["embedding"], null);
     this.asr = pick(init, ["asr"], null);
     this.imageGeneration = pick(init, ["imageGeneration"], null);
+    this.videoGeneration = pick(init, ["videoGeneration"], null);
   }
 
   override toObject(): Dict {
@@ -905,6 +908,89 @@ export class ImageGenerationToolConfig extends Base {
   }
 }
 
+export function isValidVideoGenerationMaxVideosPerTurn(value: unknown): value is number | null {
+  return value === null || (typeof value === "number" && Number.isSafeInteger(value) && value >= 1);
+}
+
+/**
+ * `tools.videoGeneration` — the execution policy of the `generate_video` tool. The model itself
+ * is assigned through the model catalog (`videoGeneration`); this only holds defaults and limits.
+ */
+export class VideoGenerationToolConfig extends Base {
+  enabled = true;
+  defaultDuration: number | null = null;
+  defaultResolution: string | null = null;
+  defaultAspectRatio: string | null = null;
+  maxVideosPerTurn: number | null = 1;
+  saveDir = "generated";
+  timeoutSeconds = 600;
+  pollIntervalSeconds = 5;
+
+  constructor(init: Dict = {}) {
+    super();
+    this.enabled = pick(init, ["enabled"], true);
+    this.defaultDuration = pick(init, ["defaultDuration"], null);
+    this.defaultResolution = pick(init, ["defaultResolution"], null);
+    this.defaultAspectRatio = pick(init, ["defaultAspectRatio"], null);
+    this.maxVideosPerTurn = pick(init, ["maxVideosPerTurn"], 1);
+    this.saveDir = pick(init, ["saveDir"], "generated");
+    this.timeoutSeconds = pick(init, ["timeoutSeconds"], 600);
+    this.pollIntervalSeconds = pick(init, ["pollIntervalSeconds"], 5);
+    if (typeof this.enabled !== "boolean") throw new ValueError("tools.videoGeneration.enabled must be a boolean");
+    if (this.defaultDuration !== null && (
+      typeof this.defaultDuration !== "number"
+      || !Number.isSafeInteger(this.defaultDuration)
+      || this.defaultDuration < 1
+      || this.defaultDuration > 600
+    )) {
+      throw new ValueError("tools.videoGeneration.defaultDuration must be null or an integer between 1 and 600");
+    }
+    const resolution: unknown = this.defaultResolution;
+    if (resolution !== null && (typeof resolution !== "string" || !resolution.trim())) {
+      throw new ValueError("tools.videoGeneration.defaultResolution must be null or a non-empty string");
+    }
+    const aspectRatio: unknown = this.defaultAspectRatio;
+    if (aspectRatio !== null && (typeof aspectRatio !== "string" || !aspectRatio.trim())) {
+      throw new ValueError("tools.videoGeneration.defaultAspectRatio must be null or a non-empty string");
+    }
+    if (!isValidVideoGenerationMaxVideosPerTurn(this.maxVideosPerTurn)) {
+      throw new ValueError("tools.videoGeneration.maxVideosPerTurn must be null or a safe integer >= 1");
+    }
+    if (typeof this.saveDir !== "string" || !this.saveDir.trim()) {
+      throw new ValueError("tools.videoGeneration.saveDir must be a non-empty string");
+    }
+    if (
+      typeof this.timeoutSeconds !== "number"
+      || !Number.isSafeInteger(this.timeoutSeconds)
+      || this.timeoutSeconds < 30
+      || this.timeoutSeconds > 3600
+    ) {
+      throw new ValueError("tools.videoGeneration.timeoutSeconds must be an integer between 30 and 3600");
+    }
+    if (
+      typeof this.pollIntervalSeconds !== "number"
+      || !Number.isSafeInteger(this.pollIntervalSeconds)
+      || this.pollIntervalSeconds < 1
+      || this.pollIntervalSeconds > 60
+    ) {
+      throw new ValueError("tools.videoGeneration.pollIntervalSeconds must be an integer between 1 and 60");
+    }
+  }
+
+  override toObject(): Dict {
+    return {
+      enabled: this.enabled,
+      defaultDuration: this.defaultDuration,
+      defaultResolution: this.defaultResolution,
+      defaultAspectRatio: this.defaultAspectRatio,
+      maxVideosPerTurn: this.maxVideosPerTurn,
+      saveDir: this.saveDir,
+      timeoutSeconds: this.timeoutSeconds,
+      pollIntervalSeconds: this.pollIntervalSeconds,
+    };
+  }
+}
+
 export class MCPServerConfig extends Base {
   type?: "stdio" | "sse" | "streamableHttp";
   transport?: "stdio" | "sse" | "streamableHttp";
@@ -938,6 +1024,7 @@ export class ToolsConfig extends Base {
   webSearch: WebSearchConfig;
   webFetch: WebFetchConfig;
   imageGeneration: ImageGenerationToolConfig;
+  videoGeneration: VideoGenerationToolConfig;
   restrictToWorkspace = false;
   ssrfWhitelist: string[] = [];
   mcpServers: Dict<MCPServerConfig>;
@@ -966,6 +1053,10 @@ export class ToolsConfig extends Base {
       init.imageGeneration instanceof ImageGenerationToolConfig
         ? init.imageGeneration
         : new ImageGenerationToolConfig(pick(init, ["imageGeneration"], {}));
+    this.videoGeneration =
+      init.videoGeneration instanceof VideoGenerationToolConfig
+        ? init.videoGeneration
+        : new VideoGenerationToolConfig(pick(init, ["videoGeneration"], {}));
     this.restrictToWorkspace = pick(init, ["restrictToWorkspace"], false);
     this.ssrfWhitelist = assertStringArray("ssrfWhitelist", pick(init, ["ssrfWhitelist"], []));
     const mcp = pick(init, ["mcpServers"], {
@@ -997,6 +1088,7 @@ export class ToolsConfig extends Base {
       webSearch: this.webSearch.toObject(),
       webFetch: this.webFetch.toObject(),
       imageGeneration: this.imageGeneration.toObject(),
+      videoGeneration: this.videoGeneration.toObject(),
       restrictToWorkspace: this.restrictToWorkspace,
       ssrfWhitelist: this.ssrfWhitelist,
       mcpServers: dumpServers,
@@ -1306,6 +1398,7 @@ export class Config extends Base {
       embedding: new Set(["openai-embeddings", "memmy-account"]),
       asr: new Set(["dashscope-input-audio-chat", "memmy-account"]),
       image_generation: new Set(["openai-images", "dashscope-multimodal-generation", "memmy-account"]),
+      video_generation: new Set(["video-generation"]),
     };
     for (const [presetId, preset] of Object.entries(this.modelPresets)) {
       const provider = (this.providers as Dict<ProviderConfig>)[preset.provider];
@@ -1351,6 +1444,7 @@ export class Config extends Base {
     validate(assignment.embedding, "embedding");
     validate(assignment.asr, "asr");
     validate(assignment.imageGeneration, "image_generation");
+    validate(assignment.videoGeneration, "video_generation");
   }
 
   resolveDefaultPreset(): ModelPresetConfig {

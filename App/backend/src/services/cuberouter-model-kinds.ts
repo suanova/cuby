@@ -8,6 +8,15 @@ const TEXT_ENDPOINT_TYPES = new Set(["openai", "openai-response", "anthropic", "
 /** Endpoint kinds that mean the model generates images. */
 const IMAGE_GENERATION_ENDPOINT_TYPES = new Set(["image-generation"]);
 
+/** Endpoint kinds that mean the model generates video (unified tasks or Ark-style tasks). */
+const VIDEO_GENERATION_ENDPOINT_TYPES = new Set(["ark-video", "video-generation"]);
+
+/**
+ * Music models that the relay also tags as `video-generation`. They are not video generators
+ * and would only fail in the video tool, so they are never offered in the video slot.
+ */
+const MUSIC_MODEL_ID_PATTERN = /^suno/i;
+
 /** Endpoint kinds that rule a model out even when it also advertises a text kind. */
 const NON_TEXT_ENDPOINT_TYPES = new Set([
   "embeddings",
@@ -47,4 +56,21 @@ export function isImageGenerationModel(model: CuberouterModelInfo): boolean {
 /** The ids of the image-generation rows in a relay list. */
 export function imageGenerationModelIds(models: CuberouterModelInfo[]): string[] {
   return models.filter(isImageGenerationModel).map((model) => model.id);
+}
+
+/**
+ * Whether a relay row can generate video. Only the endpoint metadata counts, and the music
+ * models that also advertise `video-generation` are ruled out by id.
+ */
+export function isVideoGenerationModel(model: CuberouterModelInfo): boolean {
+  if (MUSIC_MODEL_ID_PATTERN.test(model.id.trim())) return false;
+  return model.supportedEndpointTypes
+    .map((type) => type.trim().toLowerCase())
+    .filter(Boolean)
+    .some((type) => VIDEO_GENERATION_ENDPOINT_TYPES.has(type));
+}
+
+/** The ids of the video-generation rows in a relay list. */
+export function videoGenerationModelIds(models: CuberouterModelInfo[]): string[] {
+  return models.filter(isVideoGenerationModel).map((model) => model.id);
 }

@@ -190,7 +190,7 @@ describe("自定义模型能力选择", () => {
   it("模型能力沿用标准 Select 四选一，不再拆分文本用途", () => {
     const source = readFileSync(modelLibrarySourcePath, "utf8");
 
-    expect(source).toContain('const MODEL_KIND_OPTIONS = ["text", "embedding", "asr", "image"] as const;');
+    expect(source).toContain('const MODEL_KIND_OPTIONS = ["text", "embedding", "asr", "image", "video"] as const;');
     expect(source).toContain("value={kind}");
     expect(source).toContain("options={modelKindOptions(t)}");
     expect(source).toContain("onValueChange={(value) => props.onChange(modelCapabilitiesForKind(value as ModelKind))}");

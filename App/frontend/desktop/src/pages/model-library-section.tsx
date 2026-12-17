@@ -48,10 +48,10 @@ import {
 } from "./settings-nav.js";
 
 type TestStatus = "idle" | "testing" | "success" | "error";
-export type ModelKind = "text" | "embedding" | "asr" | "image";
+export type ModelKind = "text" | "embedding" | "asr" | "image" | "video";
 
 const DEFAULT_TEXT_CAPABILITIES: ModelCapability[] = ["chat", "memorySummary", "memoryEvolution"];
-const MODEL_KIND_OPTIONS = ["text", "embedding", "asr", "image"] as const;
+const MODEL_KIND_OPTIONS = ["text", "embedding", "asr", "image", "video"] as const;
 
 export function modelCapabilitiesForKind(kind: ModelKind): ModelCapability[] {
   if (kind === "text") return [...DEFAULT_TEXT_CAPABILITIES];
@@ -136,8 +136,9 @@ export function ModelLibrarySection(props: ModelLibrarySectionProps): ReactNode 
   const embeddingCandidates = getModelCandidates(workspace, props.mode, "embedding");
   const asrCandidates = getModelCandidates(workspace, props.mode, "asr");
   const imageCandidates = getModelCandidates(workspace, props.mode, "image");
+  const videoCandidates = getModelCandidates(workspace, props.mode, "video");
   const platformCandidates = props.mode === "account"
-    ? [...textCandidates, ...memorySummaryCandidates, ...memoryEvolutionCandidates, ...embeddingCandidates, ...asrCandidates, ...imageCandidates]
+    ? [...textCandidates, ...memorySummaryCandidates, ...memoryEvolutionCandidates, ...embeddingCandidates, ...asrCandidates, ...imageCandidates, ...videoCandidates]
         .filter((candidate, index, items) => (
           candidate.source === "platform"
           && items.findIndex((item) => item.id === candidate.id) === index
@@ -1074,6 +1075,7 @@ function protocolForEditor(provider: Protocol, capability: ModelCapability): Mod
   if (capability === "embedding") return "openai-embeddings";
   if (capability === "asr") return "dashscope-input-audio-chat";
   if (capability === "image") return provider === "qwen" ? "dashscope-multimodal-generation" : "openai-images";
+  if (capability === "video") return "video-generation";
   if (provider === "anthropic") return "anthropic-messages";
   if (provider === "gemini") return "gemini-generate-content";
   return "openai-chat-completions";
@@ -1083,6 +1085,7 @@ function editorCapabilitiesForProtocol(protocol: ModelEndpointProtocol): ModelCa
   if (protocol === "openai-embeddings") return ["embedding"];
   if (protocol === "dashscope-input-audio-chat") return ["asr"];
   if (protocol === "openai-images" || protocol === "dashscope-multimodal-generation") return ["image"];
+  if (protocol === "video-generation") return ["video"];
   return [...DEFAULT_TEXT_CAPABILITIES];
 }
 
@@ -1101,6 +1104,7 @@ function modelKindForCapabilities(capabilities: ModelCapability[]): ModelKind {
   if (capabilities.includes("embedding")) return "embedding";
   if (capabilities.includes("asr")) return "asr";
   if (capabilities.includes("image")) return "image";
+  if (capabilities.includes("video")) return "video";
   return "text";
 }
 
@@ -1141,14 +1145,16 @@ export function modelCapabilityMessageKey(capability: ModelCapability) {
   if (capability === "embedding") return "settings.modelWorkspace.capability.embedding" as const;
   if (capability === "asr") return "settings.modelWorkspace.capability.asr" as const;
   if (capability === "image") return "settings.modelWorkspace.capability.image" as const;
+  if (capability === "video") return "settings.modelWorkspace.capability.video" as const;
   return "settings.modelWorkspace.capability.chat" as const;
 }
 
-function fromCatalogCapability(capability: "agent" | "memory_summary" | "memory_evolution" | "embedding" | "asr" | "image_generation"): ModelCapability {
+function fromCatalogCapability(capability: "agent" | "memory_summary" | "memory_evolution" | "embedding" | "asr" | "image_generation" | "video_generation"): ModelCapability {
   if (capability === "agent") return "chat";
   if (capability === "memory_summary") return "memorySummary";
   if (capability === "memory_evolution") return "memoryEvolution";
   if (capability === "image_generation") return "image";
+  if (capability === "video_generation") return "video";
   return capability;
 }
 
@@ -1157,6 +1163,7 @@ function toCatalogCapabilityForEditor(capability: ModelCapability) {
   if (capability === "memorySummary") return "memory_summary" as const;
   if (capability === "memoryEvolution") return "memory_evolution" as const;
   if (capability === "image") return "image_generation" as const;
+  if (capability === "video") return "video_generation" as const;
   return capability;
 }
 

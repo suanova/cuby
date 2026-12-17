@@ -164,17 +164,20 @@ export function CuberouterModelSection(props: CuberouterModelSectionProps) {
     if (!choices || !selection || savePending || saveInFlightRef.current) return;
     if (keyModelsStatus === "idle" || keyModelsStatus === "loading") return;
     const allowed = keyModels?.models ?? choices.models;
-    // Images are only judged once the relay's metadata has been read; a failed read leaves the
-    // existing image choice alone instead of guessing it away.
+    // Media models are only judged once the relay's metadata has been read; a failed read leaves
+    // the existing image/video choice alone instead of guessing it away.
     const allowedImages = keyModelsStatus === "ready" ? keyModels?.imageModels ?? [] : null;
+    const allowedVideos = keyModelsStatus === "ready" && keyModels && Array.isArray(keyModels.videoModels)
+      ? keyModels.videoModels
+      : null;
     if (allowed.length === 0) return;
     if (!catalogHasEndpoint(workspace.catalog, choices.apiBase)) return;
     // A failed save reseeds the same draft; without this guard the effect would immediately
     // retry the identical reconcile forever. A changed key list or selection is a new attempt.
-    const attempt = JSON.stringify([allowed, allowedImages, selection]);
+    const attempt = JSON.stringify([allowed, allowedImages, allowedVideos, selection]);
     if (lastReconcileAttemptRef.current === attempt) return;
     lastReconcileAttemptRef.current = attempt;
-    const next = reconcileCuberouterSelection(selection, allowed, allowedImages);
+    const next = reconcileCuberouterSelection(selection, allowed, allowedImages, allowedVideos);
     if (!next.changed) return;
     if (next.fellBack) setKeyFallbackNotice(true);
     setSelection(next.selection);
@@ -259,11 +262,12 @@ export function CuberouterModelSection(props: CuberouterModelSectionProps) {
       const reconciled = reconcileCuberouterSelection(
         selection,
         candidates,
-        keyModelsView?.imageModels ?? null
+        keyModelsView?.imageModels ?? null,
+        keyModelsView?.videoModels ?? null
       );
       setSelection(reconciled.selection);
       setKeyFallbackNotice(reconciled.fellBack);
-      setKeyModels(keyModelsView ?? { models: candidates, imageModels: [] });
+      setKeyModels(keyModelsView ?? { models: candidates, imageModels: [], videoModels: [] });
       setKeyModelsStatus(keyModelsView ? "ready" : "error");
       const saved = await commit((current, apiBase) => applyCuberouterSelection(current, {
         apiBase,
@@ -305,7 +309,8 @@ export function CuberouterModelSection(props: CuberouterModelSectionProps) {
         agent: { models: [seedModel], default: seedModel },
         memorySummary: seedModel,
         memoryEvolution: seedModel,
-        imageGeneration: selection?.imageGeneration ?? ""
+        imageGeneration: selection?.imageGeneration ?? "",
+        videoGeneration: selection?.videoGeneration ?? ""
       };
       setSelection(fresh);
       const saved = await commit((current) => applyCuberouterSelection(current, {
@@ -427,12 +432,18 @@ export function CuberouterModelSection(props: CuberouterModelSectionProps) {
   // provisional/fallback source while it loads or when the relay read fails.
   const availableModels = keyModels?.models ?? choices?.models ?? [];
   const availableImageModels = keyModels?.imageModels ?? [];
+  const availableVideoModels = keyModels?.videoModels ?? [];
   const modelOptions = availableModels.map((model) => ({ value: model, label: model }));
   const imageModelOptions = availableImageModels.map((model) => ({ value: model, label: model }));
+  const videoModelOptions = availableVideoModels.map((model) => ({ value: model, label: model }));
   const imageModel = selection?.imageGeneration ?? "";
   const imageOptions = imageModel !== "" && !availableImageModels.includes(imageModel)
     ? [...imageModelOptions, { value: imageModel, label: imageModel }]
     : imageModelOptions;
+  const videoModel = selection?.videoGeneration ?? "";
+  const videoOptions = videoModel !== "" && !availableVideoModels.includes(videoModel)
+    ? [...videoModelOptions, { value: videoModel, label: videoModel }]
+    : videoModelOptions;
   /** Draft agent models the selected key/instance no longer lists; kept visible while reconciling. */
   const staleAgentModels = (selection?.agent.models ?? []).filter((model) => !availableModels.includes(model));
   const conversationModels = [...availableModels, ...staleAgentModels];
@@ -441,6 +452,7 @@ export function CuberouterModelSection(props: CuberouterModelSectionProps) {
     || (selection.memorySummary !== "" && !availableModels.includes(selection.memorySummary))
     || (selection.memoryEvolution !== "" && !availableModels.includes(selection.memoryEvolution))
     || (imageModel !== "" && !availableImageModels.includes(imageModel))
+    || (videoModel !== "" && !availableVideoModels.includes(videoModel))
   );
 
   /** One memory row's options, appending a stored value the selected key no longer allows. */
@@ -607,12 +619,23 @@ export function CuberouterModelSection(props: CuberouterModelSectionProps) {
                 options: imageOptions,
                 searchable: true,
                 preserveUnassigned: true
+              },
+              {
+                kind: "video",
+                label: t("settings.model.videoGen"),
+                description: t("settings.model.videoGenDesc"),
+                badge: t("settings.modelWorkspace.optional"),
+                value: videoModel,
+                options: videoOptions,
+                searchable: true,
+                preserveUnassigned: true
               }
             ]}
             onRowChange={(kind, value) => {
               if (kind === "memorySummary") updateSelection({ memorySummary: value });
               else if (kind === "memoryEvolution") updateSelection({ memoryEvolution: value });
               else if (kind === "image") updateSelection({ imageGeneration: value });
+              else if (kind === "video") updateSelection({ videoGeneration: value });
             }}
             disabled={busy || keyModelsStatus === "loading"}
           />
@@ -637,7 +660,8 @@ export function CuberouterModelSection(props: CuberouterModelSectionProps) {
 export function reconcileCuberouterSelection(
   selection: CuberouterSelection,
   allowed: string[],
-  allowedImageModels: string[] | null = null
+  allowedImageModels: string[] | null = null,
+  allowedVideoModels: string[] | null = null
 ): { selection: CuberouterSelection; changed: boolean; fellBack: boolean } {
   const nextDefault = selection.agent.default && allowed.includes(selection.agent.default)
     ? selection.agent.default
@@ -652,25 +676,35 @@ export function reconcileCuberouterSelection(
   const nextImageGeneration = allowedImageModels === null
     ? imageGeneration
     : (imageGeneration && allowedImageModels.includes(imageGeneration) ? imageGeneration : "");
+  const videoGeneration = selection.videoGeneration ?? "";
+  const nextVideoGeneration = allowedVideoModels === null
+    ? videoGeneration
+    : (videoGeneration && allowedVideoModels.includes(videoGeneration) ? videoGeneration : "");
   const next: CuberouterSelection = {
     agent: { models: allowed, default: nextDefault },
     memorySummary: nextMemorySummary,
     memoryEvolution: nextMemoryEvolution,
-    imageGeneration: nextImageGeneration
+    imageGeneration: nextImageGeneration,
+    videoGeneration: nextVideoGeneration
   };
   const imageFellBack = allowedImageModels !== null
     && imageGeneration !== ""
     && !allowedImageModels.includes(imageGeneration);
+  const videoFellBack = allowedVideoModels !== null
+    && videoGeneration !== ""
+    && !allowedVideoModels.includes(videoGeneration);
   const fellBack = (selection.agent.default !== undefined && !allowed.includes(selection.agent.default))
     || selection.agent.models.some((model) => !allowed.includes(model))
     || (selection.memorySummary !== "" && !allowed.includes(selection.memorySummary))
     || (selection.memoryEvolution !== "" && !allowed.includes(selection.memoryEvolution))
-    || imageFellBack;
+    || imageFellBack
+    || videoFellBack;
   const changed = !sameStringSet(selection.agent.models, allowed)
     || selection.agent.default !== nextDefault
     || selection.memorySummary !== nextMemorySummary
     || selection.memoryEvolution !== nextMemoryEvolution
-    || imageGeneration !== nextImageGeneration;
+    || imageGeneration !== nextImageGeneration
+    || videoGeneration !== nextVideoGeneration;
   return { selection: next, changed, fellBack };
 }
 

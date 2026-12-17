@@ -3,6 +3,7 @@ import path from "node:path";
 import { getMediaDir } from "../config/paths.js";
 import { detectImageMime, ensureDir } from "./helpers.js";
 import { DEFAULT_MAX_BYTES } from "./media-decode.js";
+import { detectVideoMime, VIDEO_MIME_EXTENSIONS } from "./media-mime.js";
 
 const DATA_IMAGE_RE = /^data:(image\/[A-Za-z0-9.+-]+);base64,([\s\S]*)$/;
 const MIME_EXTENSIONS: Record<string, string> = {
@@ -103,6 +104,77 @@ export function generatedImageToolResult(artifacts: Array<Record<string, any>>):
     artifacts,
     next_step:
       "Use these artifact paths as reference_images for follow-up edits. Call the message tool with the artifact paths in the media parameter to deliver the images to the user. Keep raw paths internal unless the user asks for debug details.",
+  });
+}
+
+/**
+ * Persists one generated video as a durable artifact beside the image artifacts: the media file
+ * plus a JSON sidecar with provenance, named `vid_*` under the `generated/YYYY-MM-DD` folder.
+ */
+export function storeGeneratedVideoArtifact(
+  data: Buffer,
+  {
+    prompt,
+    model,
+    mime: declaredMime = null,
+    sourceUrl = null,
+    duration = null,
+    resolution = null,
+    aspectRatio = null,
+    saveDir = "generated",
+    provider = "openai",
+    createdAt,
+  }: {
+    prompt: string;
+    model: string;
+    /** MIME already identified by the download step; re-sniffed only when absent or unsupported. */
+    mime?: string | null;
+    sourceUrl?: string | null;
+    duration?: number | null;
+    resolution?: string | null;
+    aspectRatio?: string | null;
+    saveDir?: string;
+    provider?: string;
+    createdAt?: Date;
+  },
+): Record<string, any> {
+  if (!Buffer.isBuffer(data) || data.length === 0) {
+    throw new ArtifactError("generated video payload was empty");
+  }
+  const declared = typeof declaredMime === "string" ? declaredMime.trim().toLowerCase() : "";
+  const mime = declared in VIDEO_MIME_EXTENSIONS
+    ? declared
+    : detectVideoMime(data, { url: sourceUrl });
+  const ext = mime ? VIDEO_MIME_EXTENSIONS[mime] : undefined;
+  if (!mime || !ext) throw new ArtifactError("generated video payload was not a supported video");
+  const now = createdAt ?? new Date();
+  const dayDir = ensureDir(path.join(artifactRoot(saveDir), dayString(now)));
+  const id = `vid_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  const videoPath = path.join(dayDir, `${id}${ext}`);
+  const metadataPath = path.join(dayDir, `${id}.json`);
+  fs.writeFileSync(videoPath, data);
+  const metadata = {
+    id,
+    path: videoPath,
+    mime,
+    prompt,
+    model,
+    provider,
+    duration,
+    resolution,
+    aspect_ratio: aspectRatio,
+    size_bytes: data.length,
+    created_at: now.toISOString(),
+  };
+  fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2), "utf8");
+  return metadata;
+}
+
+export function generatedVideoToolResult(artifacts: Array<Record<string, any>>): string {
+  return JSON.stringify({
+    artifacts,
+    next_step:
+      "Video generation finished. Call the message tool with the artifact paths in the media parameter to deliver the video to the user. Keep raw paths internal unless the user asks for debug details.",
   });
 }
 

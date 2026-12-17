@@ -798,7 +798,7 @@ export type MemmyAgentModelError = {
   source?: "account" | "byok";
   provider?: string;
   model?: string;
-  capability?: "agent" | "memory_summary" | "memory_evolution" | "embedding" | "asr" | "image_generation";
+  capability?: "agent" | "memory_summary" | "memory_evolution" | "embedding" | "asr" | "image_generation" | "video_generation";
   failedProvider?: string;
   failedModel?: string;
 };
