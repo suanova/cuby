@@ -1078,7 +1078,7 @@ describe("cuberouter key models", () => {
     const service = singleNodeService(client, authenticatedRepository());
 
     await expect(service.getKeyModels({ scope: "personal", id: 41 }))
-      .resolves.toEqual({ models: ["gpt-4o"], imageModels: [] });
+      .resolves.toEqual({ models: ["gpt-4o"], imageModels: [], videoModels: [] });
 
     expect(client.getPersonalTokenKey).toHaveBeenCalledWith("jwt-1", 41);
     expect(client.getKeyModels).toHaveBeenCalledWith("sk-personal");
@@ -1089,17 +1089,21 @@ describe("cuberouter key models", () => {
     const service = singleNodeService(client, authenticatedRepository());
 
     await expect(service.getKeyModels({ scope: "organization", id: 11 }))
-      .resolves.toEqual({ models: ["gpt-4o"], imageModels: [] });
+      .resolves.toEqual({ models: ["gpt-4o"], imageModels: [], videoModels: [] });
 
     expect(client.getKeyModels).toHaveBeenCalledWith("sk-org");
   });
 
-  it("splits image-generation rows out of a key's model list", async () => {
+  it("splits image-generation and video-generation rows out of a key's model list", async () => {
     const client = fakeClient({
       getKeyModels: vi.fn(async () => [
         { id: "gpt-4o", supportedEndpointTypes: ["openai"] },
         { id: "moss-image", supportedEndpointTypes: ["image-generation", "openai"] },
         { id: "gpt-image-2.5-flare", supportedEndpointTypes: ["openai", "openai-response", "image-generation"] },
+        { id: "wan3.0-video", supportedEndpointTypes: ["ark-video"] },
+        { id: "MiniMax-H3", supportedEndpointTypes: ["video-generation"] },
+        { id: "suno-v5", supportedEndpointTypes: ["video-generation"] },
+        { id: "suno-chirp", supportedEndpointTypes: ["openai", "video-generation"] },
         { id: "qwen3-embedding-8b", supportedEndpointTypes: ["openai", "embeddings"] }
       ])
     });
@@ -1108,7 +1112,8 @@ describe("cuberouter key models", () => {
     await expect(service.getKeyModels({ scope: "personal", id: 41 }))
       .resolves.toEqual({
         models: ["gpt-4o"],
-        imageModels: ["moss-image", "gpt-image-2.5-flare"]
+        imageModels: ["moss-image", "gpt-image-2.5-flare"],
+        videoModels: ["wan3.0-video", "MiniMax-H3"]
       });
   });
 

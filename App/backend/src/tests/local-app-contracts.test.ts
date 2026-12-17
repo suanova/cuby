@@ -274,7 +274,8 @@ describe("local app contracts", () => {
           memoryEvolution: "work-gpt",
           embedding: null,
           asr: null,
-          imageGeneration: null
+          imageGeneration: null,
+          videoGeneration: null
         },
         account: {
           agent: { candidates: [], default: null },
@@ -282,7 +283,8 @@ describe("local app contracts", () => {
           memoryEvolution: null,
           embedding: null,
           asr: null,
-          imageGeneration: null
+          imageGeneration: null,
+          videoGeneration: null
         }
       }
     });

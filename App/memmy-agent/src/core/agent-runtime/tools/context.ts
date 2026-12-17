@@ -51,6 +51,7 @@ export class ToolContext extends RequestContext {
   execSessionManager?: any;
   browserSessionManager?: any;
   goalRuntime?: any;
+  videoGenerationJobs?: any;
   readonlySkillRoots?: readonly string[];
   timezone: string;
 

@@ -182,6 +182,8 @@ const TOOL_NAME_ALIASES: Record<string, string> = {
   fetch_mcp_resource: "fetch_mcp_resource",
   generateimage: "image_generate",
   generate_image: "image_generate",
+  generatevideo: "video_generate",
+  generate_video: "video_generate",
   editnotebook: "notebook_edit",
   jupyter: "notebook_edit",
   notebook: "notebook_edit"
@@ -236,6 +238,7 @@ const CANONICAL_TOOL_NAMES = new Set([
   "mcp_tool",
   "fetch_mcp_resource",
   "image_generate",
+  "video_generate",
   "notebook_edit"
 ]);
 
@@ -379,6 +382,11 @@ function buildToolSummary(
       const filename = firstStringField(args, ["filename", "name"]);
       const description = firstStringField(args, ["description", "prompt"]);
       return { verb: "Generated image", detail: filename || (description ? truncate(description, 96) : ""), category: "image" };
+    }
+    case "video_generate": {
+      const filename = firstStringField(args, ["filename", "name"]);
+      const description = firstStringField(args, ["description", "prompt"]);
+      return { verb: "Generated video", detail: filename || (description ? truncate(description, 96) : ""), category: "image" };
     }
     case "notebook_edit": {
       const target = firstPathField(args, ["target_notebook", "path", "file_path"]);

@@ -278,7 +278,8 @@ function catalog(configRevision: string): ModelConfigView {
     memoryEvolution: null,
     embedding: "byok-embedding",
     asr: null,
-    imageGeneration: null
+    imageGeneration: null,
+    videoGeneration: null
   };
   return {
     configRevision,
@@ -342,7 +343,8 @@ function catalogWithAccountModels(configRevision: string): ModelConfigView {
     memoryEvolution: "account-memory_evolution",
     embedding: null,
     asr: "account-asr",
-    imageGeneration: "account-image_generation"
+    imageGeneration: "account-image_generation",
+    videoGeneration: null
   };
   return view;
 }

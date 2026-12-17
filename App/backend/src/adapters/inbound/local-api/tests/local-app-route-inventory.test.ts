@@ -382,7 +382,8 @@ function modelAssignments() {
       memoryEvolution: null,
       embedding: null,
       asr: null,
-      imageGeneration: null
+      imageGeneration: null,
+      videoGeneration: null
     },
     account: {
       agent: { candidates: [], default: null },
@@ -390,7 +391,8 @@ function modelAssignments() {
       memoryEvolution: null,
       embedding: null,
       asr: null,
-      imageGeneration: null
+      imageGeneration: null,
+      videoGeneration: null
     }
   };
 }

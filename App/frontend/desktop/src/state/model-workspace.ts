@@ -15,8 +15,8 @@ import { CLIENT_PRESET_ID_PREFIX, type ModelProviderConfig } from "../api/config
 export const MODEL_WORKSPACE_STORAGE_KEY = "memmy-model-workspace-v1";
 
 export type ModelWorkspaceMode = "account" | "byok";
-export type ModelCapability = "chat" | "memorySummary" | "memoryEvolution" | "embedding" | "asr" | "image";
-export type ModelAssignmentKind = "memorySummary" | "memoryEvolution" | "embedding" | "asr" | "image";
+export type ModelCapability = "chat" | "memorySummary" | "memoryEvolution" | "embedding" | "asr" | "image" | "video";
+export type ModelAssignmentKind = "memorySummary" | "memoryEvolution" | "embedding" | "asr" | "image" | "video";
 export type ModelWorkspaceMutationError =
   | "duplicate_provider"
   | "duplicate_model"
@@ -189,7 +189,8 @@ const EMPTY_ASSIGNMENT: Omit<ModelAssignment, "ownerAccountId"> = {
   memoryEvolution: null,
   embedding: null,
   asr: null,
-  imageGeneration: null
+  imageGeneration: null,
+  videoGeneration: null
 };
 
 /** Returns the catalog embedded in app state, or an inert pre-bootstrap catalog. */
@@ -338,6 +339,8 @@ export interface CuberouterSelection {
   memoryEvolution: string;
   /** The image model assigned on this line; empty when none is configured. */
   imageGeneration?: string;
+  /** The video model assigned on this line; empty when none is configured. */
+  videoGeneration?: string;
 }
 
 export interface CuberouterSelectionInput {
@@ -355,21 +358,24 @@ export function readCuberouterSelection(catalog: ModelConfigView, apiBase: strin
   const lineEndpoints = (provider?.endpoints ?? []).filter(
     (item) => item.apiBase.replace(/\/+$/, "") === normalized
   );
-  // The line holds one chat endpoint and, once an image model is assigned, one image endpoint
-  // beside it; picking either by protocol keeps the two from shadowing each other.
+  // The line holds one chat endpoint and, once media models are assigned, one image and one
+  // video endpoint beside it; picking each by protocol keeps them from shadowing each other.
   const endpoint = lineEndpoints.find((item) => protocolSupportsCatalog(item.protocol, "agent"));
   const imageEndpoint = lineEndpoints.find((item) => item.protocol === "openai-images");
+  const videoEndpoint = lineEndpoints.find((item) => item.protocol === "video-generation");
   // Presets carry endpointId, not apiBase: the endpoint lookup is what pins them to this line.
   const presetsOf = (target: typeof endpoint) => (provider?.models ?? []).filter((preset) => (
     preset.source === "byok" && target !== undefined && preset.endpointId === target.endpointId
   ));
   const presets = presetsOf(endpoint);
   const imagePresets = presetsOf(imageEndpoint);
+  const videoPresets = presetsOf(videoEndpoint);
   const modelOf = (set: typeof presets) => (presetId: string | undefined) => (
     set.find((preset) => preset.presetId === presetId)?.model ?? ""
   );
   const modelFor = modelOf(presets);
   const imageModelFor = modelOf(imagePresets);
+  const videoModelFor = modelOf(videoPresets);
   const assignment = catalog.modelAssignments.byok;
   const agentModels = assignment.agent.candidates
     .map((presetId) => modelFor(presetId))
@@ -379,7 +385,8 @@ export function readCuberouterSelection(catalog: ModelConfigView, apiBase: strin
     agent: { models: agentModels, ...(agentDefault ? { default: agentDefault } : {}) },
     memorySummary: modelFor(assignment.memorySummary ?? undefined),
     memoryEvolution: modelFor(assignment.memoryEvolution ?? undefined),
-    imageGeneration: imageModelFor(assignment.imageGeneration ?? undefined)
+    imageGeneration: imageModelFor(assignment.imageGeneration ?? undefined),
+    videoGeneration: videoModelFor(assignment.videoGeneration ?? undefined)
   };
 }
 
@@ -475,60 +482,69 @@ export function applyCuberouterSelection(workspace: ModelWorkspace, input: Cuber
     || keepPresetIds.has(item.presetId)
   ));
 
-  // An image model needs its own endpoint: the catalog validates every preset against its
+  // Media models need their own endpoint: the catalog validates every preset against its
   // endpoint's protocol, and one endpoint carries one protocol. The catalog view never exposes
-  // the plaintext key, so a freshly created image endpoint is written without one; the backend
+  // the plaintext key, so a freshly created media endpoint is written without one; the backend
   // copies the stored key from its sibling at the same relay base.
-  const imageModel = selection.imageGeneration?.trim() ?? "";
-  let imageEndpoint = provider.endpoints.find((item) => (
-    item.apiBase.replace(/\/+$/, "") === apiBase && item.protocol === "openai-images"
-  ));
-  let imagePresetId: string | null = null;
-  if (imageModel) {
-    if (!imageEndpoint) {
-      imageEndpoint = {
-        endpointId: newId("endpoint"),
-        apiBase,
-        protocol: "openai-images",
-        hasApiKey: Boolean(input.apiKey),
-        apiKeyMasked: input.apiKey ? maskApiKey(input.apiKey) : "",
-        apiKey: input.apiKey ?? ""
+  const applyMediaSlot = (
+    modelValue: string | undefined,
+    protocol: "openai-images" | "video-generation",
+    capability: "image_generation" | "video_generation"
+  ): string | null => {
+    const model = modelValue?.trim() ?? "";
+    let slotEndpoint = provider.endpoints.find((item) => (
+      item.apiBase.replace(/\/+$/, "") === apiBase && item.protocol === protocol
+    ));
+    let slotPresetId: string | null = null;
+    if (model) {
+      if (!slotEndpoint) {
+        slotEndpoint = {
+          endpointId: newId("endpoint"),
+          apiBase,
+          protocol,
+          hasApiKey: Boolean(input.apiKey),
+          apiKeyMasked: input.apiKey ? maskApiKey(input.apiKey) : "",
+          apiKey: input.apiKey ?? ""
+        };
+        provider.endpoints.push(slotEndpoint);
+      } else if (input.apiKey) {
+        slotEndpoint.apiKey = input.apiKey;
+        slotEndpoint.apiKeyMasked = maskApiKey(input.apiKey);
+        slotEndpoint.hasApiKey = true;
+      }
+      const existing = provider.models.find((item) => (
+        item.source === "byok" && item.endpointId === slotEndpoint!.endpointId && item.model === model
+      ));
+      slotPresetId = existing?.presetId ?? newClientPresetId();
+      const preset = {
+        presetId: slotPresetId,
+        provider: providerId,
+        endpointId: slotEndpoint.endpointId,
+        protocol,
+        model,
+        source: "byok" as const,
+        capabilities: [capability] as CatalogCapability[],
+        available: true
       };
-      provider.endpoints.push(imageEndpoint);
-    } else if (input.apiKey) {
-      imageEndpoint.apiKey = input.apiKey;
-      imageEndpoint.apiKeyMasked = maskApiKey(input.apiKey);
-      imageEndpoint.hasApiKey = true;
+      if (existing) Object.assign(existing, preset);
+      else provider.models.push(preset);
+      provider.models = provider.models.filter((item) => (
+        item.endpointId !== slotEndpoint!.endpointId
+        || item.source !== "byok"
+        || item.presetId === slotPresetId
+      ));
+    } else if (slotEndpoint) {
+      provider.models = provider.models.filter((item) => (
+        item.endpointId !== slotEndpoint!.endpointId || item.source !== "byok"
+      ));
+      if (!provider.models.some((item) => item.endpointId === slotEndpoint!.endpointId)) {
+        provider.endpoints = provider.endpoints.filter((item) => item !== slotEndpoint);
+      }
     }
-    const existing = provider.models.find((item) => (
-      item.source === "byok" && item.endpointId === imageEndpoint!.endpointId && item.model === imageModel
-    ));
-    imagePresetId = existing?.presetId ?? newClientPresetId();
-    const preset = {
-      presetId: imagePresetId,
-      provider: providerId,
-      endpointId: imageEndpoint.endpointId,
-      protocol: "openai-images" as const,
-      model: imageModel,
-      source: "byok" as const,
-      capabilities: ["image_generation"] as CatalogCapability[],
-      available: true
-    };
-    if (existing) Object.assign(existing, preset);
-    else provider.models.push(preset);
-    provider.models = provider.models.filter((item) => (
-      item.endpointId !== imageEndpoint!.endpointId
-      || item.source !== "byok"
-      || item.presetId === imagePresetId
-    ));
-  } else if (imageEndpoint) {
-    provider.models = provider.models.filter((item) => (
-      item.endpointId !== imageEndpoint!.endpointId || item.source !== "byok"
-    ));
-    if (!provider.models.some((item) => item.endpointId === imageEndpoint!.endpointId)) {
-      provider.endpoints = provider.endpoints.filter((item) => item !== imageEndpoint);
-    }
-  }
+    return slotPresetId;
+  };
+  const imagePresetId = applyMediaSlot(selection.imageGeneration, "openai-images", "image_generation");
+  const videoPresetId = applyMediaSlot(selection.videoGeneration, "video-generation", "video_generation");
 
   // Every preset still in the catalog: the endpoint prune above removed only this endpoint's stale
   // presets, so these ids are exactly the ones assignments may still reference.
@@ -553,9 +569,10 @@ export function applyCuberouterSelection(workspace: ModelWorkspace, input: Cuber
     : agentIds[0] ?? null;
   assignment.memorySummary = presetIdByModel.get(selection.memorySummary.trim()) ?? null;
   assignment.memoryEvolution = presetIdByModel.get(selection.memoryEvolution.trim()) ?? null;
-  // An empty image slot leaves whatever assignment this line did not own in place; the prune
+  // An empty media slot leaves whatever assignment this line did not own in place; the prune
   // below only clears references to the presets that actually left the catalog.
   if (imagePresetId) assignment.imageGeneration = imagePresetId;
+  if (videoPresetId) assignment.videoGeneration = videoPresetId;
   // Prune against every preset still in the catalog (as `deleteModelConnection` does), not just this
   // selection's: assignments pointing at another endpoint's presets must survive, while references to
   // the presets the endpoint prune above just removed are cleared.
@@ -664,7 +681,8 @@ export function assignCatalogPreset(
   else if (capability === "memory_evolution") assignment.memoryEvolution = presetId;
   else if (capability === "embedding") assignment.embedding = presetId;
   else if (capability === "asr") assignment.asr = presetId;
-  else assignment.imageGeneration = presetId;
+  else if (capability === "image_generation") assignment.imageGeneration = presetId;
+  else assignment.videoGeneration = presetId;
   return createModelWorkspace(next);
 }
 
@@ -685,7 +703,9 @@ export function assignedCatalogEndpointId(
           ? assignment.embedding
           : capability === "asr"
             ? assignment.asr
-            : assignment.imageGeneration;
+            : capability === "image_generation"
+              ? assignment.imageGeneration
+              : assignment.videoGeneration;
   if (!presetId) return undefined;
   return workspace.catalog.providers.flatMap((provider) => provider.models)
     .find((preset) => preset.presetId === presetId)?.endpointId;
@@ -962,7 +982,7 @@ export function setModelAssignment(
   kind: ModelAssignmentKind,
   candidateId: string | null
 ): ModelWorkspace {
-  const key = kind === "image" ? "imageGeneration" : kind;
+  const key = kind === "image" ? "imageGeneration" : kind === "video" ? "videoGeneration" : kind;
   if (candidateId === null) {
     const next = cloneCatalog(workspace.catalog);
     next.modelAssignments[mode][key] = null;
@@ -1043,7 +1063,8 @@ function createSpace(catalog: ModelConfigView, mode: ModelWorkspaceMode): ModelW
       memoryEvolution: assignment.memoryEvolution ?? undefined,
       embedding: assignment.embedding ?? undefined,
       asr: assignment.asr ?? undefined,
-      image: assignment.imageGeneration ?? undefined
+      image: assignment.imageGeneration ?? undefined,
+      video: assignment.videoGeneration ?? undefined
     },
     agentCandidateIds: [...assignment.agent.candidates],
     defaultAgentModelId: assignment.agent.default
@@ -1124,6 +1145,7 @@ function protocolFor(provider: CatalogProviderId, capability: ModelCapability): 
   if (capability === "embedding") return "openai-embeddings";
   if (capability === "asr") return "dashscope-input-audio-chat";
   if (capability === "image") return provider === "dashscope" ? "dashscope-multimodal-generation" : "openai-images";
+  if (capability === "video") return "video-generation";
   if (provider === "anthropic") return "anthropic-messages";
   if (provider === "gemini") return "gemini-generate-content";
   if (provider === "memmy_account") return "memmy-account";
@@ -1139,6 +1161,7 @@ function protocolSupportsCatalog(protocol: ModelEndpointProtocol, capability: Ca
     return protocolForCapability(protocol) === "chat";
   }
   if (capability === "image_generation") return protocolForCapability(protocol) === "image";
+  if (capability === "video_generation") return protocolForCapability(protocol) === "video";
   return protocolForCapability(protocol) === capability;
 }
 
@@ -1146,6 +1169,7 @@ function protocolForCapability(protocol: ModelEndpointProtocol): ModelCapability
   if (protocol === "openai-embeddings") return "embedding";
   if (protocol === "dashscope-input-audio-chat") return "asr";
   if (protocol === "openai-images" || protocol === "dashscope-multimodal-generation") return "image";
+  if (protocol === "video-generation") return "video";
   return "chat";
 }
 
@@ -1158,6 +1182,7 @@ function toCatalogCapability(capability: ModelCapability): CatalogCapability {
   if (capability === "memorySummary") return "memory_summary";
   if (capability === "memoryEvolution") return "memory_evolution";
   if (capability === "image") return "image_generation";
+  if (capability === "video") return "video_generation";
   return capability;
 }
 
@@ -1167,6 +1192,7 @@ function fromCapabilities(capabilities: CatalogCapability[]): ModelCapability {
   if (capabilities.includes("memory_evolution")) return "memoryEvolution";
   if (capabilities.includes("embedding")) return "embedding";
   if (capabilities.includes("asr")) return "asr";
+  if (capabilities.includes("video_generation") && !capabilities.includes("image_generation")) return "video";
   return "image";
 }
 
@@ -1176,6 +1202,7 @@ function assignmentCapability(kind: ModelAssignmentKind): ModelCapability {
   if (kind === "embedding") return "embedding";
   if (kind === "asr") return "asr";
   if (kind === "image") return "image";
+  if (kind === "video") return "video";
   return "chat";
 }
 
@@ -1214,7 +1241,7 @@ function pruneInvalidAssignmentReferences(assignment: ModelAssignment, validIds:
   if (!assignment.agent.default || !assignment.agent.candidates.includes(assignment.agent.default)) {
     assignment.agent.default = assignment.agent.candidates[0] ?? null;
   }
-  for (const key of ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration"] as const) {
+  for (const key of ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration", "videoGeneration"] as const) {
     const candidateId = assignment[key];
     if (!candidateId || (key === "embedding" && candidateId === BUILTIN_LOCAL_EMBEDDING_ASSIGNMENT_ID)) continue;
     if (!validIds.has(candidateId)) assignment[key] = null;

@@ -83,6 +83,7 @@ import {
 import { finishWebuiTurn, markWebuiSession, maybeGenerateWebuiTitle, publishTurnRunStatus, publishWebuiThreadSessionUpdated, shouldPublishWebuiRunStatus, WEBUI_LANGUAGE_METADATA_KEY } from "../session/webui-turns.js";
 import { renderTemplate } from "../../utils/prompt-templates.js";
 import { imageGenerationPrompt } from "../../utils/image-generation-intent.js";
+import { videoGenerationPrompt } from "../../utils/video-generation-intent.js";
 import { LLMRuntime } from "../../utils/llm-runtime.js";
 import { withProgressCapabilities } from "../../utils/progress-events.js";
 import { EMPTY_FINAL_RESPONSE_MESSAGE } from "../../utils/runtime.js";
@@ -127,6 +128,7 @@ import {
 } from "./memory.js";
 import { AgentHook, AgentHookContext, CompositeAgentHook } from "./hook.js";
 import { SubagentManager } from "./subagent.js";
+import { VideoGenerationJobManager } from "./video-generation-jobs.js";
 import { AutoCompact } from "./autocompact.js";
 import { configuredModelPresets, defaultSelectionSignature, makePresetSnapshotLoader, normalizePresetName } from "./model-presets.js";
 import { installMemmyMemory, type MemmyMemoryIntegration } from "../../memmy-memory/index.js";
@@ -719,6 +721,7 @@ export class AgentLoop {
   fileStateStore: FileStateStore;
   browserSessionManager: BrowserSessionManager;
   subagents: SubagentManager;
+  videoGenerationJobs: VideoGenerationJobManager;
   runner: AgentRunner;
   apps: AppManager | null = null;
   context: ContextBuilder;
@@ -888,6 +891,7 @@ export class AgentLoop {
       llmWallTimeoutForSession: (sessionKey) => runnerWallLlmTimeoutS(this.sessions, sessionKey),
       lifecycleHook: () => this.lifecycleHook(),
     });
+    this.videoGenerationJobs = new VideoGenerationJobManager();
     this.context = new ContextBuilder({
       workspace: this.workspace,
       timezone: init.timezone ?? defaults.timezone,
@@ -1022,6 +1026,7 @@ export class AgentLoop {
       fileStateStore: this.fileStateStore,
       browserSessionManager: this.browserSessionManager,
       goalRuntime: this.goalRuntime,
+      videoGenerationJobs: this.videoGenerationJobs,
       readonlySkillRoots,
       timezone: this.context.timezone || this.config.agents.defaults.timezone || "UTC",
       runtimeState: this,
@@ -2490,8 +2495,9 @@ export class AgentLoop {
     } catch {
       return;
     }
-    if (!snapshot || typeof snapshot !== "object" || !snapshot.imageGeneration) return;
-    this.config.tools.imageGeneration = snapshot.imageGeneration;
+    if (!snapshot || typeof snapshot !== "object") return;
+    if (snapshot.imageGeneration) this.config.tools.imageGeneration = snapshot.imageGeneration;
+    if (snapshot.videoGeneration) this.config.tools.videoGeneration = snapshot.videoGeneration;
     this.toolsConfig = this.config.tools;
   }
 
@@ -3026,7 +3032,7 @@ export class AgentLoop {
   ): Record<string, any>[] {
     return this.context.buildMessages({
       history,
-      currentMessage: imageGenerationPrompt(msg.content, msg.metadata),
+      currentMessage: videoGenerationPrompt(imageGenerationPrompt(msg.content, msg.metadata), msg.metadata),
       media: msg.media.length ? msg.media : null,
       channel: msg.channel,
       chatId: this.runtimeChatId(msg),
@@ -4006,7 +4012,7 @@ export class AgentLoop {
       ctx.modelSelection,
       (history, summary, currentSession) => this.context.buildMessages({
         history,
-        currentMessage: imageGenerationPrompt(ctx.msg.content, ctx.msg.metadata),
+        currentMessage: videoGenerationPrompt(imageGenerationPrompt(ctx.msg.content, ctx.msg.metadata), ctx.msg.metadata),
         media: ctx.msg.media.length ? ctx.msg.media : null,
         channel: ctx.msg.channel,
         chatId: this.runtimeChatId(ctx.msg),
@@ -5475,6 +5481,55 @@ export class AgentLoop {
       }
       slot.announcementGate?.open();
     }
+  }
+
+  /**
+   * Delivers a message that originated outside an active turn (for example a finished background
+   * video job): records it as a channel-delivery message in the session history, then publishes it
+   * to the origin channel with any attachments. Session locking keeps the append ordered with
+   * concurrent turns.
+   */
+  async deliverBackgroundMessage(input: {
+    sessionKey?: string | null;
+    channel: string;
+    chatId: string;
+    content: string;
+    media?: string[];
+    metadata?: Record<string, any>;
+  }): Promise<void> {
+    const media = (input.media ?? []).filter(
+      (item): item is string => typeof item === "string" && item.trim().length > 0,
+    );
+    const metadata = { ...(input.metadata ?? {}) };
+    const sessionKey = input.sessionKey ?? `${input.channel}:${input.chatId}`;
+    if (sessionKey) {
+      try {
+        await this.lockFor(sessionKey).runExclusive(async () => {
+          const session = this.sessions.get(sessionKey);
+          if (!session) return;
+          const extra: Record<string, any> = { channelDelivery: true };
+          if (media.length) extra.media = [...media];
+          const videoGeneration = metadata.videoGeneration;
+          if (videoGeneration && typeof videoGeneration === "object" && !Array.isArray(videoGeneration)) {
+            extra.videoGeneration = { ...(videoGeneration as Record<string, any>) };
+          }
+          session.addMessage("assistant", input.content, extra);
+          this.sessions.save(session);
+        });
+      } catch (error) {
+        console.warn(
+          "[background] failed to record delivered message:",
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
+    await this.bus.publishOutbound(new OutboundMessage({
+      channel: input.channel,
+      chatId: input.chatId,
+      content: input.content,
+      ...(media.length ? { media } : {}),
+      metadata,
+    }));
   }
 
   stop(): void {

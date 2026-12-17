@@ -1241,13 +1241,15 @@ describe("cuberouter selection", () => {
       agent: { models: ["a", "b"], default: "b" },
       memorySummary: "a",
       memoryEvolution: "b",
-      imageGeneration: ""
+      imageGeneration: "",
+      videoGeneration: ""
     });
     expect(readCuberouterSelection(workspace.catalog, "https://other.example/v1")).toEqual({
       agent: { models: [], default: undefined },
       memorySummary: "",
       memoryEvolution: "",
-      imageGeneration: ""
+      imageGeneration: "",
+      videoGeneration: ""
     });
   });
 
@@ -1492,7 +1494,8 @@ describe("cuberouter selection", () => {
       agent: { models: ["a"], default: "a" },
       memorySummary: "a",
       memoryEvolution: "a",
-      imageGeneration: ""
+      imageGeneration: "",
+      videoGeneration: ""
     });
   });
 

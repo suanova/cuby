@@ -14,6 +14,7 @@ export * from "./exec-session.js";
 export * from "./spawn.js";
 export * from "./goal.js";
 export * from "./image-generation.js";
+export * from "./video-generation.js";
 export * from "./loader.js";
 export * from "./mcp.js";
 export * from "./browser.js";

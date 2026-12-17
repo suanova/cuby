@@ -474,15 +474,16 @@ describe("cuberouter model section", () => {
     expect(assignmentCombobox("记忆摘要").disabled).toBe(false);
   });
 
-  it("renders the five model rows with the same assignment layout", async () => {
+  it("renders the six model rows with the same assignment layout", async () => {
     await renderSection();
 
     await vi.waitFor(() => expect(container.textContent).toContain("本地向量模型（内建）"));
     expect([...container.querySelectorAll(".model-assignment-label")].map((node) => node.textContent))
-      .toEqual(["默认对话模型", "记忆摘要", "技能进化", "Embedding 检索", "生图模型"]);
-    expect(container.querySelectorAll('[role="combobox"]')).toHaveLength(5);
+      .toEqual(["默认对话模型", "记忆摘要", "技能进化", "Embedding 检索", "生图模型", "视频模型"]);
+    expect(container.querySelectorAll('[role="combobox"]')).toHaveLength(6);
     expect(assignmentCombobox("Embedding 检索").disabled).toBe(true);
     expect(assignmentCombobox("生图模型").disabled).toBe(true);
+    expect(assignmentCombobox("视频模型").disabled).toBe(true);
     expect(container.querySelector('button[aria-label*="ASR"]')).toBeNull();
   });
 

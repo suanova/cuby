@@ -157,6 +157,7 @@ const INBOX_METADATA_KEYS = new Set([
   "model",
   "mcp_presets",
   "image_generation",
+  "video_generation",
   "message_id",
   "thread_ts",
   "reply_to",

@@ -80,6 +80,7 @@ export class MessageTool extends Tool {
       "unless the user explicitly asked you to proactively send an existing file attachment. " +
       "When generate_image creates images in the current chat, use the message tool " +
       "with the artifact paths in the media parameter to deliver the images to the user. " +
+      "In desktop chats generate_video runs in the background and delivers the finished video to the chat automatically, so do not call this tool for it; on other channels, when generate_video returns artifact paths synchronously, deliver the video with the media parameter. " +
       "For proactive attachment delivery, use the 'media' parameter with file paths. " +
       "Do NOT use read_file to send files - that only reads content for your own analysis."
     );
@@ -107,7 +108,7 @@ export class MessageTool extends Tool {
           type: "array",
           items: { type: "string" },
           description:
-            "Optional list of existing file paths to attach. Use artifact paths returned by generate_image here when delivering generated images.",
+            "Optional list of existing file paths to attach. Use artifact paths returned by generate_image (or by generate_video on non-desktop channels) here when delivering generated media.",
         },
         buttons: {
           type: "array",

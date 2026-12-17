@@ -43,6 +43,7 @@ export interface RuntimeModelAssignment {
     embedding?: string | null;
     asr?: string | null;
     imageGeneration?: string | null;
+    videoGeneration?: string | null;
 }
 
 export interface RuntimeModelCatalog {
@@ -113,12 +114,12 @@ const UNAVAILABLE: ModelSelectionResolution = Object.freeze({
 });
 
 const CAPABILITIES = new Set<ModelCapability>([
-    "agent", "memory_summary", "memory_evolution", "embedding", "asr", "image_generation"
+    "agent", "memory_summary", "memory_evolution", "embedding", "asr", "image_generation", "video_generation"
 ]);
 const PROTOCOLS = new Set<ModelEndpointProtocol>([
     "openai-chat-completions", "openai-responses", "anthropic-messages",
     "gemini-generate-content", "openai-embeddings", "dashscope-input-audio-chat",
-    "openai-images", "dashscope-multimodal-generation", "memmy-account"
+    "openai-images", "dashscope-multimodal-generation", "video-generation", "memmy-account"
 ]);
 
 /** Resolves one immutable current-catalog model assignment without guessing another preset or endpoint. */
@@ -219,13 +220,14 @@ function assignmentIncludes(
 
 function assignmentField(
     capability: Exclude<ModelCapability, "agent">
-): "memorySummary" | "memoryEvolution" | "embedding" | "asr" | "imageGeneration" {
+): "memorySummary" | "memoryEvolution" | "embedding" | "asr" | "imageGeneration" | "videoGeneration" {
     switch (capability) {
         case "memory_summary": return "memorySummary";
         case "memory_evolution": return "memoryEvolution";
         case "embedding": return "embedding";
         case "asr": return "asr";
         case "image_generation": return "imageGeneration";
+        case "video_generation": return "videoGeneration";
     }
 }
 
@@ -286,7 +288,7 @@ function isRuntimeAssignment(value: unknown): value is RuntimeModelAssignment {
             return false;
         }
     }
-    return ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration"]
+    return ["memorySummary", "memoryEvolution", "embedding", "asr", "imageGeneration", "videoGeneration"]
         .every((field) => value[field] === undefined || value[field] === null || nonEmptyString(value[field]));
 }
 
@@ -341,6 +343,7 @@ function protocolSupportsCapability(
     }
     if (capability === "embedding") return protocol === "openai-embeddings";
     if (capability === "asr") return protocol === "dashscope-input-audio-chat";
+    if (capability === "video_generation") return protocol === "video-generation";
     return protocol === "openai-images" || protocol === "dashscope-multimodal-generation";
 }
 

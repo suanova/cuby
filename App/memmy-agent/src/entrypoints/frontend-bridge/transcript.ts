@@ -56,8 +56,10 @@ function isDict(value: any): value is Dict {
   return value != null && typeof value === "object" && !Array.isArray(value);
 }
 
-function isCronProactiveRecord(rec: Dict): boolean {
-  return isDict(rec.metadata) && rec.metadata.proactiveDelivery === "cron";
+function isProactiveDeliveryRecord(rec: Dict): boolean {
+  return isDict(rec.metadata)
+    && typeof rec.metadata.proactiveDelivery === "string"
+    && rec.metadata.proactiveDelivery.trim().length > 0;
 }
 
 function isTranscriptMediaKind(value: any): value is TranscriptMediaKind {
@@ -1402,7 +1404,7 @@ export function replayTranscriptToUiMessages(lines: Dict[], options: ReplayTrans
       if (media.length) extra.media = media;
       if (structuredModelError) extra.model_error = structuredModelError;
       if (typeof rec.latency_ms === "number" && rec.latency_ms >= 0) extra.latencyMs = Math.trunc(rec.latency_ms);
-      if (isCronProactiveRecord(rec)) {
+      if (isProactiveDeliveryRecord(rec)) {
         if (!hasAssistantPayload) continue;
         closedAnswerMessageId = null;
         bufferMessageId = null;

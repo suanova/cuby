@@ -181,6 +181,7 @@ const TOOLSET_BY_TOOL_NAME: Record<string, string> = {
   exec: "exec",
   find_files: "file",
   generate_image: "image",
+  generate_video: "image",
   grep: "file",
   list_dir: "file",
   list_exec_sessions: "exec",
