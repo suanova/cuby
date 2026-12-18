@@ -17,9 +17,9 @@ Signing entry point: `scripts/package-mac.sh --sign signed`, implemented by `scr
 |---|---|---|---|
 | Developer ID Application certificate (`.p12` with private key) | Sign the app and the DMG | `Mac软件打包/证书.p12` | `CUBY_P12_FILE`, `CUBY_MAC_CERT_DIR` |
 | `.p12` password | Import into the temporary keychain | `.signing-local/p12-password.txt` or `Mac软件打包/证书密码.txt` | `CUBY_P12_PASSWORD_FILE` |
-| App Store Connect API key (`.p8`) | Submit for Apple notarization | `Mac软件打包/AuthKey_CUARD5SC47.p8` | `APPLE_API_KEY` |
-| API key ID | Notarization authentication | `CUARD5SC47` | `APPLE_API_KEY_ID` |
-| Issuer ID | Notarization authentication | `5ed1f28c-0bb2-4369-89fe-d04023d48d45` | `APPLE_API_ISSUER` |
+| App Store Connect API key (`.p8`) | Submit for Apple notarization | `Mac软件打包/AuthKey_<APPLE_API_KEY_ID>.p8` | `APPLE_API_KEY` |
+| API key ID | Notarization authentication | `Mac软件打包/signing.env` | `APPLE_API_KEY_ID` |
+| Issuer ID | Notarization authentication | `Mac软件打包/signing.env` | `APPLE_API_ISSUER` |
 | Temporary keychain password | Let `codesign` access the certificate | Generated at `.signing-local/keychain-password-<arch>.txt` | `CUBY_KEYCHAIN_PASSWORD_FILE`, `CSC_KEYCHAIN` |
 
 Prerequisites:
@@ -28,20 +28,30 @@ Prerequisites:
 - The certificate must be a **Developer ID Application** certificate. Distribution is a DMG, so a Developer ID Installer certificate (used for `.pkg`) is not needed.
 - The account that owns the App Store Connect API key must have permission to notarize.
 
-### Certificate identity
+### Signing identity
 
-The scripts default to the publishing identity:
-
-```text
-Developer ID Application: XINYUE REN (S7NLXHGBJ2)
-```
-
-This is `CSC_NAME` (used by electron-builder to sign the app) and `CODESIGN_IDENTITY` (used to sign the outer DMG) in `signed-arm64.sh:17-18` / `signed-x64.sh:17-18`. If the `.p12` was issued to a different account or team, override both variables together, or electron-builder will not find a matching certificate:
+The identity is deliberately not hardcoded. `signed-arm64.sh` and `signed-x64.sh`
+source `scripts/internal/shared/mac-signing-env.sh`, which reads
+`Mac软件打包/signing.env` (override with `CUBY_SIGNING_ENV_FILE`) and then falls
+back to environment variables:
 
 ```bash
-export CSC_NAME="Developer ID Application: Your Name (TEAMID)"
-export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+# Mac软件打包/signing.env
+CSC_NAME="Your Company (TEAMID)"
+CODESIGN_IDENTITY="Developer ID Application: Your Company (TEAMID)"
+APPLE_API_KEY_ID="ABC123DEFG"
+APPLE_API_ISSUER="00000000-0000-0000-0000-000000000000"
 ```
+
+`CSC_NAME` signs the app through electron-builder; `CODESIGN_IDENTITY` signs the
+outer DMG. Both must describe the certificate inside the `.p12`, or
+electron-builder reports `identity not found`. `APPLE_API_KEY` is derived from
+`APPLE_API_KEY_ID` as `AuthKey_<id>.p8` next to the `.p12`, so the file name can
+never drift from the key ID; set it explicitly only when the key lives elsewhere.
+
+If any of the four values is missing, the build stops before packaging and lists
+what is unset. It never falls back to whichever identity happens to be in the
+signing keychain.
 
 ### Packaging flow
 
@@ -149,7 +159,7 @@ bash scripts/package-win.sh --version 1.2.3 --arch x64 --sign unsigned
 - `Mac软件打包/` (certificates, `.p8`, password files) is ignored by `.gitignore`.
 - `.signing-local/` is covered by the `.*` rule and stores the generated keychain password.
 - Never commit `.p12` / `.p8` files or passwords, and never paste them into issues or logs.
-- The temporary keychain lives at `/private/tmp/cuby-build-<arch>.keychain-db` and is recreated for every build. On shared or multi-account build machines, point `CSC_KEYCHAIN` at a dedicated path.
+- The temporary keychain lives at `/private/tmp/memmy-build-<arch>.keychain-db` and is recreated for every build. On shared or multi-account build machines, point `CSC_KEYCHAIN` at a dedicated path.
 
 ## Minimum Credential Checklist
 

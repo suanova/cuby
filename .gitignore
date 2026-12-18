@@ -31,6 +31,12 @@ App/backend/src/adapters/outbound/skill-writer/workspace-bridge/cuby-workspace-b
 Memory/src/agent-source/integration/workspace-bridge/cuby-workspace-bridge.mjs
 /Mac软件打包/
 
+# macOS signing material: the Developer ID certificate and the App Store
+# Connect API key. Never commit either one.
+*.p12
+AuthKey_*.p8
+signing.env
+
 # Designer handoff drop: masters, previews and one-off PS scripts, not app content.
 /deliver/
 
