@@ -370,5 +370,8 @@ invalidating the prior review. The format knowledge itself is not new —
 
 ### Housekeeping
 
-- [ ] **`AuthKey_VP2H7CZR27.p8` is still untracked** — `.gitignore` now
-  ignores `AuthKey_*.p8`, but the file is already in the working tree.
+- [x] **`AuthKey_VP2H7CZR27.p8` is still untracked** — resolved 2026-12-18: the
+  stray root copy was moved into `.tmp/signing-credential-backup-20261218/`,
+  `Mac软件打包/` is the single canonical location, and `.gitignore` covers
+  `*.p8` / `*.p12` / `signing.env` anywhere in the tree (no tracked signing
+  files: `git ls-files` returns none).

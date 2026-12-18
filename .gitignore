@@ -2,7 +2,6 @@ node_modules/
 dist/
 release/
 App/shell/desktop/release/
-Mac软件打包/
 memmy-memory-*.tgz
 .vite/
 *.log
@@ -29,19 +28,19 @@ sessions/
 !App/memmy-agent/src/tools/computer-history/win/.gitkeep
 App/backend/src/adapters/outbound/skill-writer/workspace-bridge/cuby-workspace-bridge.mjs
 Memory/src/agent-source/integration/workspace-bridge/cuby-workspace-bridge.mjs
+# macOS / Windows signing material. Private keys, certificates, export
+# passwords and the identity env file must never be committed, wherever they
+# sit in the tree. `Mac软件打包/` is the canonical local drop folder.
 /Mac软件打包/
-
-# macOS signing material: the Developer ID certificate and the App Store
-# Connect API key. Never commit either one.
 *.p12
-AuthKey_*.p8
+*.p8
+*.pfx
+*.mobileprovision
 signing.env
+证书密码.txt
+.signing-local/
 
 # Designer handoff drop: masters, previews and one-off PS scripts, not app content.
 /deliver/
 
 test.keys
-
-# App Store Connect / code-signing keys kept next to the repo while packaging.
-# They must never be committed: `.p8` is a private key, not a config file.
-*.p8

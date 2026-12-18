@@ -5,7 +5,7 @@ icon: KeyRound
 
 Building signed desktop installers requires certificates from the Apple and Windows ecosystems. This page covers the credentials, configuration, and packaging flow for both platforms. Local development and CI smoke builds use unsigned mode and need no certificates — see "Unsigned Builds" at the end.
 
-> The repository does not contain, and must never contain, certificates or private keys. `Mac软件打包/` is ignored by `.gitignore`, and `.signing-local/` is covered by the `.*` rule.
+> The repository does not contain, and must never contain, certificates or private keys. The canonical local drop folder is `Mac软件打包/`; it, `.signing-local/`, `*.p12`, `*.p8`, `*.pfx`, `*.mobileprovision`, `signing.env` and `证书密码.txt` are all ignored by `.gitignore`.
 
 ## macOS
 
@@ -16,7 +16,7 @@ Signing entry point: `scripts/package-mac.sh --sign signed`, implemented by `scr
 | Credential | Purpose | Default location | Override |
 |---|---|---|---|
 | Developer ID Application certificate (`.p12` with private key) | Sign the app and the DMG | `Mac软件打包/证书.p12` | `CUBY_P12_FILE`, `CUBY_MAC_CERT_DIR` |
-| `.p12` password | Import into the temporary keychain | `.signing-local/p12-password.txt` or `Mac软件打包/证书密码.txt` | `CUBY_P12_PASSWORD_FILE` |
+| `.p12` password | Import into the temporary keychain | `.signing-local/p12-password.txt`, falling back to `Mac软件打包/证书密码.txt` | `CUBY_P12_PASSWORD_FILE` |
 | App Store Connect API key (`.p8`) | Submit for Apple notarization | `Mac软件打包/AuthKey_<APPLE_API_KEY_ID>.p8` | `APPLE_API_KEY` |
 | API key ID | Notarization authentication | `Mac软件打包/signing.env` | `APPLE_API_KEY_ID` |
 | Issuer ID | Notarization authentication | `Mac软件打包/signing.env` | `APPLE_API_ISSUER` |
@@ -53,9 +53,27 @@ If any of the four values is missing, the build stops before packaging and lists
 what is unset. It never falls back to whichever identity happens to be in the
 signing keychain.
 
+### Local credential layout
+
+Everything a signed build needs sits in one folder, `Mac软件打包/` (gitignored):
+
+```text
+Mac软件打包/
+├── 证书.p12                     # Developer ID Application cert + private key
+├── 证书密码.txt                  # .p12 export password, no trailing newline
+├── AuthKey_<APPLE_API_KEY_ID>.p8 # App Store Connect API private key
+└── signing.env                  # CSC_NAME, CODESIGN_IDENTITY, APPLE_API_KEY_ID, APPLE_API_ISSUER
+```
+
+Keep exactly one copy of these files — do not scatter duplicates at the repo
+root. `.gitignore` now covers `*.p12`, `*.p8`, `*.pfx`, `*.mobileprovision`,
+`signing.env` and `证书密码.txt` anywhere in the tree, so a stray copy can no
+longer be committed by accident. A backup of the same material lives in the
+fork's Actions secrets (see "Signing in CI").
+
 ### Packaging flow
 
-1. Create a temporary keychain, import the `.p12`, and authorize `codesign` to use it (`signed-arm64.sh:88-113`).
+1. Create a temporary keychain, import the `.p12`, and authorize `codesign` to use it (`prepare_keychain` in `signed-arm64.sh` / `signed-x64.sh`).
 2. electron-builder signs the app with `CSC_NAME`, with hardened runtime and entitlements enabled (`App/shell/desktop/electron-builder.yml`).
 3. Build the DMG.
 4. Sign the outer DMG with `codesign`.
@@ -150,16 +168,28 @@ bash scripts/package-win.sh --version 1.2.3 --arch x64 --sign unsigned
 
 ## Signing in CI
 
-- `.github/workflows/build-desktop.yml` always uses `--sign unsigned`; GitHub Actions holds no signing credentials.
-- `.github/workflows/github-draft-release-v2.yml` does not build installers. It downloads the three already-signed installers (Windows x64 plus macOS arm64/x64) from the OSS CDN, verifies their integrity, and creates the Draft Release.
-- Signed installers are produced by an internal packaging machine outside this repository and uploaded to OSS. The GitHub repository therefore needs no Apple or Windows signing secrets.
+- `.github/workflows/build-desktop.yml` signs and notarizes macOS builds **automatically when the four signing secrets exist**, and silently falls back to `--sign unsigned` when they do not (forks, PRs, secret-less clones). The gate is evaluated in the `resolve` job and exposed as `macos_signed`.
+- The four repository secrets (set on the fork that runs signed builds, currently `skeeey/cuby`; they are not present on `suanova/cuby`):
+
+  | Secret | Content |
+  |---|---|
+  | `MAC_CERT_P12_BASE64` | base64 of `证书.p12`, single line |
+  | `MAC_CERT_PASSWORD` | the `.p12` export password, no trailing newline |
+  | `MAC_SIGNING_ENV` | body of `signing.env` (`CSC_NAME`, `CODESIGN_IDENTITY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`) |
+  | `APPLE_API_KEY_P8` | full text of `AuthKey_<id>.p8` |
+
+- Before building, the `macos` job materialises these into the same `Mac软件打包/` layout the local scripts expect, and deletes the folder in an `always()` step afterwards. The signed job has a 90-minute timeout because notarization alone can take 5–30 minutes.
+- `.github/workflows/build-desktop.yml` uses `--sign unsigned` for **Windows**; the Windows installer is still signed locally on an internal packaging machine and uploaded to OSS.
+- `.github/workflows/github-draft-release-v2.yml` does not build installers. It downloads the three already-signed installers (Windows x64 plus macOS arm64/x64) from the OSS CDN, verifies their integrity, and creates the Draft Release, so it still requires the signed DMGs to exist on OSS.
 
 ## Handling Credentials
 
-- `Mac软件打包/` (certificates, `.p8`, password files) is ignored by `.gitignore`.
-- `.signing-local/` is covered by the `.*` rule and stores the generated keychain password.
+- Canonical local drop folder: `Mac软件打包/` (see "Local credential layout"). Keep one copy only — duplicates at the repo root are not needed and have been retired.
+- `.gitignore` ignores `Mac软件打包/`, `.signing-local/`, `*.p12`, `*.p8`, `*.pfx`, `*.mobileprovision`, `signing.env` and `证书密码.txt` anywhere in the tree, so a misplaced copy cannot be committed by accident.
+- `.signing-local/` stores the generated temporary keychain password and the preferred `p12-password.txt`; `Mac软件打包/证书密码.txt` is the fallback.
 - Never commit `.p12` / `.p8` files or passwords, and never paste them into issues or logs.
 - The temporary keychain lives at `/private/tmp/memmy-build-<arch>.keychain-db` and is recreated for every build. On shared or multi-account build machines, point `CSC_KEYCHAIN` at a dedicated path.
+- Rotating the certificate or API key means updating **three** places together: `Mac软件打包/` locally, the four GitHub secrets on the signing fork, and `signing.env` (which drives both local and CI identity).
 
 ## Minimum Credential Checklist
 

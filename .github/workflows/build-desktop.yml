@@ -65,6 +65,7 @@ jobs:
           INPUT_PLATFORMS: ${{ inputs.platforms }}
           INPUT_MIRROR: ${{ inputs.mirror }}
           SECRET_MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          SECRET_MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
           SECRET_MAC_SIGNING_ENV: ${{ secrets.MAC_SIGNING_ENV }}
           SECRET_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
@@ -77,10 +78,13 @@ jobs:
           mirror="${INPUT_MIRROR:-off}"
 
           # Secrets cannot be read from a job-level `if:`, so decide here whether
-          # this run can sign. All three are needed: the certificate, the identity
-          # block, and the notarization key.
+          # this run can sign. All four are needed: the certificate, its export
+          # password, the identity block, and the notarization key. Gating on the
+          # password too avoids a run that starts signed and then dies in
+          # `security import` on an empty password file.
           macos_signed="false"
           if [ -n "${SECRET_MAC_CERT_P12_BASE64:-}" ] \
+            && [ -n "${SECRET_MAC_CERT_PASSWORD:-}" ] \
             && [ -n "${SECRET_MAC_SIGNING_ENV:-}" ] \
             && [ -n "${SECRET_APPLE_API_KEY_P8:-}" ]; then
             macos_signed="true"
